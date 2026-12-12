@@ -10,7 +10,7 @@
 
 ## Демо
 
-Работающий экземпляр приложения: https://booking-calendar-production-03e5f212.up.railway.app — Railway, собирается из этого репозитория по `Dockerfile` при каждом пуше в `main`.
+Работающий экземпляр приложения: https://booking-calendar-production-03e5f212.up.railway.app — Railway, проект `ai-for-developers-project-387`, сервис `booking-calendar`; собирается из этого репозитория по `Dockerfile`.
 
 Данные живут в памяти процесса: после перезапуска сервиса всё сбрасывается, при старте заново создаются демо-типы встреч и демо-записи.
 
