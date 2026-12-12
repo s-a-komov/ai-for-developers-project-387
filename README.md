@@ -10,9 +10,11 @@
 
 ## Демо
 
-Работающий экземпляр приложения: https://booking-calendar-production-48ffaf71.up.railway.app — деплой первого проекта ([`ai-for-developers-project-386`](https://github.com/s-a-komov/ai-for-developers-project-386)) на Railway, собирается тем же `Dockerfile`.
+Работающий экземпляр приложения: https://booking-calendar-production-03e5f212.up.railway.app — Railway, собирается из этого репозитория по `Dockerfile` при каждом пуше в `main`.
 
 Данные живут в памяти процесса: после перезапуска сервиса всё сбрасывается, при старте заново создаются демо-типы встреч и демо-записи.
+
+Для сравнения остаётся доступным деплой первого проекта: https://booking-calendar-production-48ffaf71.up.railway.app.
 
 ## Стек
 
