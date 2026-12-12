@@ -1,0 +1,387 @@
+openapi: 3.1.0
+info:
+  title: Booking Calendar API
+  version: 0.1.0
+tags: []
+paths:
+  /api/bookings:
+    post:
+      operationId: Api_createBooking
+      description: Создаёт запись; занятый или недопустимый старт — 409, неизвестный тип — 404.
+      parameters: []
+      responses:
+        '201':
+          description: Успешно созданная запись.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: Ответ с ошибкой валидации полей.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '404':
+          description: Ответ для неизвестного типа встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '409':
+          description: Ответ, когда выбранный старт нельзя занять.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+  /api/meeting-types:
+    get:
+      operationId: Api_listMeetingTypes
+      description: Типы встреч по возрастанию длительности, при равенстве — по созданию.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingTypeList'
+    post:
+      operationId: Api_createMeetingType
+      description: Создаёт тип встречи.
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingType'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMeetingTypeRequest'
+  /api/meeting-types/{id}/availability:
+    get:
+      operationId: Api_getMeetingTypeAvailability
+      description: Свободные слоты типа встречи на 14 дней; неизвестный тип — 404.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '404':
+          description: Ответ для неизвестного типа встречи.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+  /api/owner:
+    get:
+      operationId: Api_getOwner
+      description: Профиль единственного владельца и константы расписания.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerProfile'
+  /api/owner/meetings:
+    get:
+      operationId: Api_listOwnerMeetings
+      description: Все записи с `end > now`, включая идущую, по возрастанию начала.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerMeetingList'
+components:
+  schemas:
+    ApiError:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Машинный код ошибки.
+        message:
+          type: string
+          description: Сообщение для пользователя.
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+          description: 'Ошибки по полям формы: имя поля → сообщение.'
+      description: Ошибка API.
+    ApiErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ApiError'
+      description: Тело ответа с ошибкой.
+    Availability:
+      type: object
+      required:
+        - meetingType
+        - days
+      properties:
+        meetingType:
+          $ref: '#/components/schemas/MeetingType'
+          description: Тип встречи, для которого посчитаны слоты.
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/Day'
+          description: 'Окно записи: 14 дней по возрастанию, включая сегодняшний.'
+      description: Доступность типа встречи на всё окно записи.
+    Booking:
+      type: object
+      required:
+        - id
+        - meetingTypeId
+        - meetingTypeName
+        - start
+        - end
+        - guestName
+        - phone
+        - createdAt
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор записи (UUID).
+        meetingTypeId:
+          type: string
+          description: Тип встречи, на который записан гость.
+        meetingTypeName:
+          type: string
+          description: Название типа встречи на момент ответа.
+        start:
+          type: string
+          description: Начало записи, UTC ISO.
+        end:
+          type: string
+          description: Конец записи, UTC ISO; вычисляет сервер.
+        guestName:
+          type: string
+          description: Имя гостя после trim.
+        phone:
+          type: string
+          description: 'Телефон гостя в каноническом виде: `+` и цифры.'
+        createdAt:
+          type: string
+          description: Момент создания записи, UTC ISO.
+      description: Созданная запись на встречу.
+    CreateBookingRequest:
+      type: object
+      required:
+        - meetingTypeId
+        - start
+        - guestName
+        - phone
+      properties:
+        meetingTypeId:
+          type: string
+          description: Тип встречи, выбранный гостем.
+        start:
+          type: string
+          description: Начало слота, UTC ISO.
+        guestName:
+          type: string
+          description: Имя гостя.
+        phone:
+          type: string
+          description: Телефон гостя.
+      description: Тело запроса на создание записи.
+    CreateMeetingTypeRequest:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - durationMinutes
+      properties:
+        id:
+          type: string
+          description: 'URL-safe идентификатор: строчные латинские буквы, цифры и дефис, 1–64 символа.'
+        name:
+          type: string
+          description: Название, 1–80 символов; уникально без учёта регистра.
+        description:
+          type: string
+          description: Описание, 1–500 символов.
+        durationMinutes:
+          type: integer
+          format: int32
+          description: 'Длительность в минутах: 15–180, кратно 15.'
+      description: Тело запроса на создание типа встречи.
+    Day:
+      type: object
+      required:
+        - date
+        - slots
+      properties:
+        date:
+          type: string
+          description: Московская календарная дата, `YYYY-MM-DD`.
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Slot'
+          description: Свободные старты дня по возрастанию; пустой массив, если слотов нет.
+      description: Доступность одного календарного дня.
+    MeetingType:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - durationMinutes
+      properties:
+        id:
+          type: string
+          description: URL-safe идентификатор, заданный владельцем.
+        name:
+          type: string
+          description: Название типа встречи.
+        description:
+          type: string
+          description: Описание типа встречи.
+        durationMinutes:
+          type: integer
+          format: int32
+          description: Длительность встречи в минутах.
+      description: Формат встречи, опубликованный владельцем.
+    MeetingTypeList:
+      type: object
+      required:
+        - meetingTypes
+      properties:
+        meetingTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeetingType'
+      description: Список типов встреч.
+    OwnerMeeting:
+      type: object
+      required:
+        - id
+        - meetingTypeId
+        - meetingTypeName
+        - start
+        - end
+        - guestName
+        - phone
+      properties:
+        id:
+          type: string
+          description: Уникальный идентификатор записи (UUID).
+        meetingTypeId:
+          type: string
+          description: Тип встречи, на который записан гость.
+        meetingTypeName:
+          type: string
+          description: Название типа встречи, разрешённое из хранилища.
+        start:
+          type: string
+          description: Начало записи, UTC ISO.
+        end:
+          type: string
+          description: Конец записи, UTC ISO.
+        guestName:
+          type: string
+          description: Имя гостя после trim.
+        phone:
+          type: string
+          description: 'Телефон гостя в каноническом виде: `+` и цифры.'
+      description: Запись в кабинете владельца.
+    OwnerMeetingList:
+      type: object
+      required:
+        - meetings
+      properties:
+        meetings:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnerMeeting'
+      description: Предстоящие встречи владельца по возрастанию начала.
+    OwnerProfile:
+      type: object
+      required:
+        - name
+        - timezone
+        - workdayStart
+        - workdayEnd
+        - slotStepMinutes
+        - bookingWindowDays
+      properties:
+        name:
+          type: string
+          description: Отображаемое имя владельца.
+        timezone:
+          type: string
+          description: Часовой пояс расписания в формате IANA.
+        workdayStart:
+          type: string
+          description: Начало рабочего дня по местному времени, `HH:mm`.
+        workdayEnd:
+          type: string
+          description: Конец рабочего дня по местному времени, `HH:mm`.
+        slotStepMinutes:
+          type: integer
+          format: int32
+          description: Шаг сетки стартов слотов в минутах.
+        bookingWindowDays:
+          type: integer
+          format: int32
+          description: Размер окна записи в календарных днях.
+      description: Единственный владелец календаря и константы расписания для интерфейса.
+    Slot:
+      type: object
+      required:
+        - start
+        - end
+      properties:
+        start:
+          type: string
+          description: Начало слота, UTC ISO.
+        end:
+          type: string
+          description: Конец слота, UTC ISO.
+      description: 'Свободный слот: интервал `[start, end)` в UTC ISO.'

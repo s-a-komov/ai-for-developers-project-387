@@ -1,0 +1,119 @@
+[settings]
+experimental = true
+
+[tools]
+node = "26.13.0"
+pnpm = "12.6.0"
+hk = "2.15.0"
+pitchfork = "2.37.0"
+gh = "2.106.1"
+
+[env]
+_.path = ["./node_modules/.bin"]
+
+[hooks]
+postinstall = { task = "install" }
+enter = { task = "install" }
+
+[tasks.install]
+description = "Install Node.js dependencies"
+run = "pnpm install --frozen-lockfile"
+
+[tasks.setup]
+description = "Install dependencies, Git hooks and Playwright browsers"
+run = [
+  { task = "install" },
+  { task = "hooks:install" },
+  { task = "playwright:install" },
+]
+
+[tasks."hooks:install"]
+description = "Install Git hooks with hk"
+run = "hk install --mise"
+
+[tasks."playwright:install"]
+description = "Install the Chromium browser for Playwright"
+run = "pnpm exec playwright install chromium"
+
+[tasks.dev]
+description = "Start the Vite dev server in the foreground"
+run = "pnpm dev --host 127.0.0.1 --port 5173 --strictPort"
+
+[tasks."dev:server"]
+description = "Start the Fastify API server in watch mode"
+run = "pnpm dev:server"
+
+[tasks.build]
+description = "Type-check and build for production"
+run = "pnpm build"
+
+[tasks.lint]
+description = "Run oxlint"
+run = "pnpm lint"
+
+[tasks.typecheck]
+description = "Type-check the project"
+run = "pnpm typecheck"
+
+[tasks.test]
+description = "Run API and UI tests"
+run = "pnpm test"
+
+[tasks."test:api"]
+description = "Run HTTP API tests through Fastify inject"
+run = "pnpm test:api"
+
+[tasks."test:ui"]
+description = "Run UI tests with mocked fetch"
+run = "pnpm test:ui"
+
+[tasks."test:browser"]
+description = "Run the Playwright browser smoke test"
+run = "pnpm test:e2e"
+
+[tasks."contract:compile"]
+description = "Compile TypeSpec into spec/openapi.yaml"
+run = "pnpm contract:compile"
+
+[tasks."contract:generate"]
+description = "Generate OpenAPI, shared TS types and the client SDK from TypeSpec"
+run = "pnpm contract:generate"
+
+[tasks."contract:check"]
+description = "Compile TypeSpec and check OpenAPI/types/SDK drift"
+run = [
+  { task = "contract:compile" },
+  "git diff --exit-code -- spec/openapi.yaml",
+  "pnpm contract:check",
+]
+
+[tasks.check]
+description = "Full gate: contract, lint, typecheck, API, UI and browser tests"
+run = [
+  { task = "install" },
+  { task = "contract:check" },
+  { task = "lint" },
+  { task = "typecheck" },
+  { task = "test:api" },
+  { task = "test:ui" },
+  { task = "test:browser" },
+]
+
+[tasks."check:fast"]
+description = "Full gate without the browser smoke test"
+run = [
+  { task = "install" },
+  { task = "contract:check" },
+  { task = "lint" },
+  { task = "typecheck" },
+  { task = "test:api" },
+  { task = "test:ui" },
+]
+
+[daemons.vite]
+task = "dev"
+port = 5173
+ready_port = 5173
+
+[daemon_groups]
+default = ["vite"]
