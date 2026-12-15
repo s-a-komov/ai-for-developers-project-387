@@ -43,6 +43,7 @@ export function OwnerMeetings() {
                 <TableRow>
                   <TableHead>Тип встречи</TableHead>
                   <TableHead>Когда</TableHead>
+                  <TableHead>Тема разговора</TableHead>
                   <TableHead>Гость</TableHead>
                   <TableHead>Телефон</TableHead>
                 </TableRow>
@@ -54,6 +55,9 @@ export function OwnerMeetings() {
                       {meeting.meetingTypeName}
                     </TableCell>
                     <TableCell>{formatMeetingTime(meeting)}</TableCell>
+                    <TableCell className="max-w-xs whitespace-normal">
+                      {meeting.topic}
+                    </TableCell>
                     <TableCell>{meeting.guestName}</TableCell>
                     <TableCell>{meeting.phone}</TableCell>
                   </TableRow>
@@ -79,6 +83,12 @@ export function OwnerMeetings() {
                   </CardHeader>
                   <CardContent>
                     <dl className="space-y-1 text-sm">
+                      <div className="flex gap-2">
+                        <dt className="shrink-0 text-muted-foreground">
+                          Тема разговора
+                        </dt>
+                        <dd>{meeting.topic}</dd>
+                      </div>
                       <div className="flex gap-2">
                         <dt className="text-muted-foreground">Гость</dt>
                         <dd>{meeting.guestName}</dd>

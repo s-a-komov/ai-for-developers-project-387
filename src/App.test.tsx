@@ -207,6 +207,9 @@ describe('/owner', () => {
       within(table).getByRole('columnheader', { name: 'Когда' }),
     ).toBeInTheDocument()
     expect(
+      within(table).getByRole('columnheader', { name: 'Тема разговора' }),
+    ).toBeInTheDocument()
+    expect(
       within(table).getByRole('columnheader', { name: 'Гость' }),
     ).toBeInTheDocument()
     expect(
@@ -222,6 +225,7 @@ describe('/owner', () => {
     expect(
       within(firstRow).getByText('11 декабря, 12:00–12:30'),
     ).toBeInTheDocument()
+    expect(within(firstRow).getByText(firstMeeting.topic)).toBeInTheDocument()
     expect(within(firstRow).getByText('Анна Петрова')).toBeInTheDocument()
     expect(within(firstRow).getByText('+79001234567')).toBeInTheDocument()
 
@@ -234,6 +238,7 @@ describe('/owner', () => {
     expect(
       within(firstCard).getByText('11 декабря, 12:00–12:30'),
     ).toBeInTheDocument()
+    expect(within(firstCard).getByText(firstMeeting.topic)).toBeInTheDocument()
     expect(within(firstCard).getByText(firstMeeting.guestName)).toBeInTheDocument()
     expect(within(firstCard).getByText(firstMeeting.phone)).toBeInTheDocument()
   })
@@ -431,16 +436,19 @@ describe('форма записи', () => {
     ).toBeInTheDocument()
   }
 
-  function fillForm(name: string, phone: string) {
+  function fillForm(name: string, phone: string, topic = 'Обсудить проект') {
     fireEvent.change(screen.getByLabelText('Имя'), {
       target: { value: name },
     })
     fireEvent.change(screen.getByLabelText('Телефон'), {
       target: { value: phone },
     })
+    fireEvent.change(screen.getByLabelText('Тема разговора'), {
+      target: { value: topic },
+    })
   }
 
-  it('открывается по клику на слот и валидирует имя и телефон', async () => {
+  it('открывается по клику на слот и валидирует имя, телефон и тему разговора', async () => {
     mockApi()
     await openBookingDialog()
 
@@ -452,8 +460,9 @@ describe('форма записи', () => {
 
     expect(await screen.findByText('Укажите имя')).toBeInTheDocument()
     expect(screen.getByText('Укажите телефон')).toBeInTheDocument()
+    expect(screen.getByText('Укажите тему разговора')).toBeInTheDocument()
 
-    fillForm('а'.repeat(81), '12-34')
+    fillForm('а'.repeat(81), '12-34', 'а'.repeat(201))
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
 
     expect(
@@ -462,13 +471,16 @@ describe('форма записи', () => {
     expect(
       screen.getByText('Телефон в формате +7 900 123-45-67'),
     ).toBeInTheDocument()
+    expect(
+      screen.getByText('Тема не длиннее 200 символов'),
+    ).toBeInTheDocument()
   })
 
   it('после успешной отправки показывает подтверждение с деталями', async () => {
     mockApi({ booking: 'success' })
     await openBookingDialog()
 
-    fillForm('  Анна Петрова  ', '+7 900 123-45-67')
+    fillForm('  Анна Петрова  ', '+7 900 123-45-67', '  Обсудить проект  ')
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
 
     expect(await screen.findByText('Вы записаны')).toBeInTheDocument()
@@ -480,6 +492,7 @@ describe('форма записи', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('Анна Петрова')).toBeInTheDocument()
     expect(screen.getByText('+79001234567')).toBeInTheDocument()
+    expect(screen.getByText('Обсудить проект')).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Записаться ещё' }),
     ).toBeInTheDocument()

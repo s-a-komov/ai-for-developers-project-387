@@ -78,6 +78,10 @@ export type Booking = {
      */
     phone: string;
     /**
+     * Тема разговора после trim.
+     */
+    topic: string;
+    /**
      * Момент создания записи, UTC ISO.
      */
     createdAt: string;
@@ -103,6 +107,10 @@ export type CreateBookingRequest = {
      * Телефон гостя.
      */
     phone: string;
+    /**
+     * Тема разговора, 1–200 символов; обязательное поле.
+     */
+    topic: string;
 };
 
 /**
@@ -202,6 +210,10 @@ export type OwnerMeeting = {
      * Телефон гостя в каноническом виде: `+` и цифры.
      */
     phone: string;
+    /**
+     * Тема разговора после trim.
+     */
+    topic: string;
 };
 
 /**

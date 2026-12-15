@@ -132,6 +132,8 @@ export interface components {
             guestName: string;
             /** @description Телефон гостя в каноническом виде: `+` и цифры. */
             phone: string;
+            /** @description Тема разговора после trim. */
+            topic: string;
             /** @description Момент создания записи, UTC ISO. */
             createdAt: string;
         };
@@ -145,6 +147,8 @@ export interface components {
             guestName: string;
             /** @description Телефон гостя. */
             phone: string;
+            /** @description Тема разговора, 1–200 символов; обязательное поле. */
+            topic: string;
         };
         /** @description Тело запроса на создание типа встречи. */
         CreateMeetingTypeRequest: {
@@ -201,6 +205,8 @@ export interface components {
             guestName: string;
             /** @description Телефон гостя в каноническом виде: `+` и цифры. */
             phone: string;
+            /** @description Тема разговора после trim. */
+            topic: string;
         };
         /** @description Предстоящие встречи владельца по возрастанию начала. */
         OwnerMeetingList: {

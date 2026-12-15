@@ -64,6 +64,7 @@ export function validateBookingRequest(body: unknown): BookingValidation {
   const guest = validateGuestDetails({
     guestName: source.guestName,
     phone: source.phone,
+    topic: source.topic,
   })
 
   if (!guest.ok) {
@@ -121,6 +122,7 @@ export function attemptBooking(
     end: slot.end.toString(),
     guestName: input.guestName,
     phone: input.phone,
+    topic: input.topic,
     createdAt: now.toString(),
   } satisfies Booking
 
@@ -131,6 +133,7 @@ export function attemptBooking(
     end: booking.end,
     guestName: booking.guestName,
     phone: booking.phone,
+    topic: booking.topic,
     createdAt: booking.createdAt,
   })
 

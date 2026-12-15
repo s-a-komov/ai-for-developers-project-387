@@ -1,6 +1,7 @@
 export const GUEST_NAME_MAX_LENGTH = 80
 export const PHONE_MIN_DIGITS = 10
 export const PHONE_MAX_DIGITS = 15
+export const TOPIC_MAX_LENGTH = 200
 
 /** `+`, затем цифра; разделители между цифрами допускаются. */
 export const PHONE_PATTERN = /^\+\d[\d\s()-]*$/
@@ -11,13 +12,18 @@ export const BOOKING_MESSAGES = {
   guestNameTooLong: `Имя не длиннее ${GUEST_NAME_MAX_LENGTH} символов`,
   phoneRequired: 'Укажите телефон',
   phoneFormat: 'Телефон в формате +7 900 123-45-67',
+  topicRequired: 'Укажите тему разговора',
+  topicTooLong: `Тема не длиннее ${TOPIC_MAX_LENGTH} символов`,
 } as const
 
-export type GuestFieldErrors = Partial<Record<'guestName' | 'phone', string>>
+export type GuestFieldErrors = Partial<
+  Record<'guestName' | 'phone' | 'topic', string>
+>
 
 export interface GuestDetails {
   guestName: string
   phone: string
+  topic: string
 }
 
 export type GuestValidation =
@@ -25,17 +31,19 @@ export type GuestValidation =
   | { ok: false; fields: GuestFieldErrors }
 
 /**
- * Проверяет имя и телефон гостя и приводит их к каноническому виду:
- * имя обрезано по краям, телефон — `+` и цифры.
+ * Проверяет имя, телефон и тему разговора гостя и приводит их к каноническому
+ * виду: строки обрезаны по краям, телефон — `+` и цифры.
  */
 export function validateGuestDetails(input: {
   guestName?: unknown
   phone?: unknown
+  topic?: unknown
 }): GuestValidation {
   const fields: GuestFieldErrors = {}
   const guestName =
     typeof input.guestName === 'string' ? input.guestName.trim() : ''
   const rawPhone = typeof input.phone === 'string' ? input.phone.trim() : ''
+  const topic = typeof input.topic === 'string' ? input.topic.trim() : ''
 
   if (!guestName) {
     fields.guestName = BOOKING_MESSAGES.guestNameRequired
@@ -59,9 +67,15 @@ export function validateGuestDetails(input: {
     }
   }
 
-  if (Object.keys(fields).length > 0 || !guestName || !phone) {
+  if (!topic) {
+    fields.topic = BOOKING_MESSAGES.topicRequired
+  } else if (topic.length > TOPIC_MAX_LENGTH) {
+    fields.topic = BOOKING_MESSAGES.topicTooLong
+  }
+
+  if (Object.keys(fields).length > 0 || !guestName || !phone || !topic) {
     return { ok: false, fields }
   }
 
-  return { ok: true, guest: { guestName, phone } }
+  return { ok: true, guest: { guestName, phone, topic } }
 }

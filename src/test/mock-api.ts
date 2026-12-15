@@ -50,6 +50,7 @@ export const OWNER_MEETINGS_FIXTURE: OwnerMeeting[] = [
     end: '2026-12-11T09:30:00Z',
     guestName: 'Анна Петрова',
     phone: '+79001234567',
+    topic: 'Знакомство и обсуждение задачи',
   },
   {
     id: 'meeting-2',
@@ -59,6 +60,7 @@ export const OWNER_MEETINGS_FIXTURE: OwnerMeeting[] = [
     end: '2026-12-12T08:00:00Z',
     guestName: 'Илья Соколов',
     phone: '+79002345678',
+    topic: 'Консультация по архитектуре сервиса',
   },
 ]
 
@@ -313,6 +315,7 @@ export function mockApi(options: MockApiOptions = {}) {
           end,
           guestName: request.guestName.trim(),
           phone: request.phone.replace(/[^\d+]/g, ''),
+          topic: request.topic.trim(),
           createdAt: '2026-12-11T05:00:00Z',
         }
 

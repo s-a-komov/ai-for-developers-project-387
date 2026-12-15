@@ -32,5 +32,6 @@ export function listOwnerMeetings(
       end: booking.end,
       guestName: booking.guestName,
       phone: booking.phone,
+      topic: booking.topic,
     }))
 }

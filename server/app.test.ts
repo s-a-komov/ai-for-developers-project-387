@@ -168,6 +168,7 @@ function storedBooking(
     end,
     guestName: 'Тестовый Гость',
     phone: '+79000000000',
+    topic: 'Тестовая тема разговора',
     createdAt: '2026-12-11T05:00:00Z',
   }
 }
@@ -357,6 +358,7 @@ type BookingBody = {
   end: string
   guestName: string
   phone: string
+  topic: string
   createdAt: string
 }
 
@@ -381,6 +383,7 @@ function validBooking(overrides: Record<string, unknown> = {}) {
     start: '2026-12-11T06:00:00Z',
     guestName: 'Анна Петрова',
     phone: '+7 900 123-45-67',
+    topic: 'Обсудить новый проект',
     ...overrides,
   }
 }
@@ -391,7 +394,10 @@ describe('POST /api/bookings', () => {
 
     const response = await postBooking(
       app,
-      validBooking({ guestName: '  Анна Петрова  ' }),
+      validBooking({
+        guestName: '  Анна Петрова  ',
+        topic: '  Обсудить новый проект  ',
+      }),
     )
 
     expect(response.statusCode).toBe(201)
@@ -404,6 +410,7 @@ describe('POST /api/bookings', () => {
       end: '2026-12-11T06:30:00Z',
       guestName: 'Анна Петрова',
       phone: '+79001234567',
+      topic: 'Обсудить новый проект',
       createdAt: BOOKING_NOW,
     })
     expect(body.id).toMatch(
@@ -425,12 +432,13 @@ describe('POST /api/bookings', () => {
           start: expect.any(String),
           guestName: expect.any(String),
           phone: expect.any(String),
+          topic: expect.any(String),
         },
       },
     })
   })
 
-  it('валидирует длину имени и формат телефона', async () => {
+  it('валидирует длину имени, формат телефона и тему разговора', async () => {
     const app = bookingApp()
 
     const longName = await postBooking(
@@ -450,6 +458,28 @@ describe('POST /api/bookings', () => {
     expect(badPhone.json()).toMatchObject({
       error: { code: 'VALIDATION_ERROR', fields: { phone: expect.any(String) } },
     })
+
+    const emptyTopic = await postBooking(app, validBooking({ topic: '   ' }))
+    expect(emptyTopic.statusCode).toBe(400)
+    expect(emptyTopic.json()).toMatchObject({
+      error: { code: 'VALIDATION_ERROR', fields: { topic: expect.any(String) } },
+    })
+
+    const longTopic = await postBooking(
+      app,
+      validBooking({ topic: 'а'.repeat(201) }),
+    )
+    expect(longTopic.statusCode).toBe(400)
+    expect(longTopic.json()).toMatchObject({
+      error: { code: 'VALIDATION_ERROR', fields: { topic: expect.any(String) } },
+    })
+
+    const maxTopic = await postBooking(
+      app,
+      validBooking({ topic: 'а'.repeat(200) }),
+    )
+    expect(maxTopic.statusCode).toBe(201)
+    expect((maxTopic.json() as BookingBody).topic).toBe('а'.repeat(200))
   })
 
   it('отклоняет невалидный ISO-старт как 400', async () => {
@@ -749,6 +779,7 @@ describe('GET /api/owner/meetings', () => {
       end: '2026-12-11T10:00:00Z',
       guestName: 'Тестовый Гость',
       phone: '+79000000000',
+      topic: 'Тестовая тема разговора',
     })
   })
 
@@ -779,6 +810,7 @@ describe('GET /api/owner/meetings', () => {
           end: '2026-12-11T06:30:00Z',
           guestName: 'Анна Петрова',
           phone: '+79001234567',
+          topic: 'Обсудить новый проект',
         },
       ],
     })
@@ -1019,6 +1051,7 @@ describe('демо-записи на старте', () => {
         end: '2026-12-12T07:30:00Z',
         guestName: 'Анна Петрова',
         phone: '+79001234567',
+        topic: 'Знакомство и обсуждение задачи',
       },
       {
         id: expect.any(String),
@@ -1028,6 +1061,7 @@ describe('демо-записи на старте', () => {
         end: '2026-12-12T12:00:00Z',
         guestName: 'Илья Соколов',
         phone: '+79002345678',
+        topic: 'Консультация по архитектуре сервиса',
       },
       {
         id: expect.any(String),
@@ -1037,6 +1071,7 @@ describe('демо-записи на старте', () => {
         end: '2026-12-13T14:30:00Z',
         guestName: 'Мария Волкова',
         phone: '+79003456789',
+        topic: 'Разбор узкого места в API',
       },
     ])
   })
@@ -1062,6 +1097,7 @@ describe('демо-записи на старте', () => {
           start: Temporal.Instant.from(demo.start),
           guestName: demo.guestName,
           phone: demo.phone,
+          topic: demo.topic,
         },
         now,
       )

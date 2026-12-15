@@ -20,6 +20,7 @@ test('гость выбирает слот, заполняет форму и в�
 
   await page.getByLabel('Имя').fill('Анна Тестова')
   await page.getByLabel('Телефон').fill('+7 999 123-45-67')
+  await page.getByLabel('Тема разговора').fill('Обсудить новый проект')
   await page.getByRole('button', { name: 'Записаться' }).click()
 
   await expect(
@@ -30,6 +31,7 @@ test('гость выбирает слот, заполняет форму и в�
   ).toBeVisible()
   await expect(page.getByText('Анна Тестова')).toBeVisible()
   await expect(page.getByText('+79991234567')).toBeVisible()
+  await expect(page.getByText('Обсудить новый проект')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Записаться ещё' }),
   ).toBeVisible()
