@@ -1,11 +1,12 @@
 name: opencode
 
 # Агент отвечает на команды /oc и /opencode в issue и pull request.
-# Запускают его только логины из переменной репозитория AGENT_USERS
-# (JSON-массив). Остальные комментарии завершают задание до шага с секретами.
+# Запускают его только доверенные авторы: владелец, участники и коллабораторы
+# репозитория, а также логины из переменной AGENT_USERS (JSON-массив).
+# Комментарии ботов и остальных пользователей завершают задание до шага с секретами.
 on:
-  # Агенту нужен issue_comment. Вызывающих ограничивает список AGENT_USERS
-  # в условии задания, код PR воркфлоу не запускает. Пересмотреть 2027-06-01.
+  # Агенту нужен issue_comment. Вызывающих ограничивает условие задания,
+  # код PR воркфлоу не запускает. Пересмотреть 2027-06-01.
   issue_comment: # jactionlint ignore=dangerous-triggers
     types: [created]
   pull_request_review_comment:
@@ -20,7 +21,10 @@ concurrency:
 jobs:
   opencode:
     if: |
-      contains(fromJSON(vars.AGENT_USERS || '[]'), github.event.comment.user.login) &&
+      github.event.comment.user.type != 'Bot' &&
+      !endsWith(github.event.comment.user.login, '[bot]') &&
+      (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) ||
+       contains(fromJSON(vars.AGENT_USERS || '[]'), github.event.comment.user.login)) &&
       (contains(github.event.comment.body, ' /oc') ||
        startsWith(github.event.comment.body, '/oc') ||
        contains(github.event.comment.body, ' /opencode') ||
@@ -48,6 +52,12 @@ jobs:
         # CLI агента это инструмент раннера, а не зависимость приложения,
         # поэтому он ставится глобально с закреплённой версией, как в уроках.
         run: npm install --global @opencode/cli@2.5.1 # jactionlint ignore=adhoc-packages
+
+      - name: Install skills
+        timeout-minutes: 2
+        # На свежем раннере глобальных скиллов нет, поэтому ставим тот же
+        # набор mattpocock/skills, что и локально, в ~/.agents/skills.
+        run: npx --yes skills@latest add mattpocock/skills --skill '*' --agent opencode --global --yes
 
       - name: Configure git author
         run: |
