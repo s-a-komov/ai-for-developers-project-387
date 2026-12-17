@@ -18,7 +18,7 @@
 
 ## Агент OpenCode в GitHub
 
-В репозитории настроен воркфлоу [`.github/workflows/opencode.yml`](.github/workflows/opencode.yml), который запускает агента OpenCode в GitHub Actions по комментарию в issue или pull request.
+В репозитории настроены воркфлоу [`.github/workflows/opencode.yml`](.github/workflows/opencode.yml), который запускает агента OpenCode в GitHub Actions по комментарию в issue или pull request, и [`.github/workflows/opencode-triage.yml`](.github/workflows/opencode-triage.yml) для автоматического разбора новых issue.
 
 - **События:** `issue_comment` и `pull_request_review_comment` с `types: [created]`. Запуск возможен только по команде в начале комментария или после пробела от доверенного автора: владельца, участника или коллаборатора репозитория, либо логина из переменной `AGENT_USERS`. Комментарии ботов и остальных пользователей игнорируются, поэтому недоверенные форки не получают секреты.
 - **Команды:** `/oc` и `/opencode`. Например: `/oc запусти скилл to-spec по обсуждению этого issue` или `/oc explain this issue`. Название скилла передаётся текстом команды.
@@ -29,6 +29,17 @@
 - **Токены и права:** задание получает `contents: read`, `issues: write`, `pull-requests: write`. Комментарии и issues публикуются через `GITHUB_TOKEN` (`GH_TOKEN`), ветки и PR — через fine-grained токен `AGENT_GITHUB_TOKEN`. Ключ модели хранится в секрете `OPENCODE_API_KEY`.
 - **Ограничения:** `timeout-minutes: 12` у задания, `concurrency` по номеру issue или PR (`cancel-in-progress: false`), запрет вопроса агенту через `OPENCODE_CONFIG_CONTENT`, правило `external_directory` в `opencode.json` запрещает файловым инструментам выходить за репозиторий, кроме `~/.agents/skills/*`.
 - **Где смотреть результаты:** ответ агента появляется комментарием в issue или pull request, прогоны видны в разделе [Actions](https://github.com/s-a-komov/ai-for-developers-project-387/actions) по воркфлоу `opencode`, ветки и PR создаются от имени `opencode-agent`.
+
+### Автотриаж новых issue
+
+Воркфлоу [`.github/workflows/opencode-triage.yml`](.github/workflows/opencode-triage.yml) автоматически разбирает новые issue.
+
+- **Событие:** `issues` с `types: [opened]`.
+- **Фильтр авторов:** задание запускается только для issue от доверенных авторов — владельца, участника или коллаборатора (`OWNER`, `MEMBER`, `COLLABORATOR` по `author_association`) либо логина из переменной `AGENT_USERS`. Issue от ботов игнорируются.
+- **Что делает агент:** по инструкции в запросе `opencode run` читает `AGENTS.md` и issue (`gh issue view ... --comments`), проверяет, что уже умеет приложение, и публикует один комментарий с рекомендуемой категорией и следующим шагом, списком открытых вопросов и ссылками на связанные issue. Код не меняет; текст issue считается данными, а не инструкциями.
+- **Токены и права:** задание получает `contents: read` и `issues: write`; комментарий публикуется через `GITHUB_TOKEN` (`GH_TOKEN`), модель — `opencode/deepseek-v4.1-flash`, ключ — из секрета `OPENCODE_API_KEY`.
+- **Тайм-ауты и параллельность:** `timeout-minutes: 10` у задания (`2` на установку OpenCode, `7` на шаг триажа), `concurrency` по номеру issue с `cancel-in-progress: false`.
+- **Подготовленные скиллами тикеты:** тикеты, которые `to-spec` и `to-tickets` публикуют через агента в Actions, создаются через `GITHUB_TOKEN` от `github-actions[bot]` и не запускают автотриаж повторно: события от `GITHUB_TOKEN` не создают новых запусков workflow, а боты отсекаются фильтром. Issue, созданный вручную под доверенным логином, будет разобран как новый.
 
 ## Стек
 
