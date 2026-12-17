@@ -11,7 +11,7 @@ import type {
 } from '@/lib/api'
 
 export const OWNER_FIXTURE: OwnerProfile = {
-  name: 'Алексей Смирнов',
+  name: 'Иван Иванов',
   timezone: 'Europe/Moscow',
   workdayStart: '09:00',
   workdayEnd: '18:00',

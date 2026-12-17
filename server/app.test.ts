@@ -44,7 +44,7 @@ describe('GET /api/owner', () => {
 
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({
-      name: 'Алексей Смирнов',
+      name: 'Иван Иванов',
       timezone: 'Europe/Moscow',
       workdayStart: '09:00',
       workdayEnd: '18:00',

@@ -9,7 +9,7 @@ export const SLOT_STEP_MINUTES = 30
 export const BOOKING_WINDOW_DAYS = 14
 
 export const OWNER_PROFILE = {
-  name: 'Алексей Смирнов',
+  name: 'Иван Иванов',
   timezone: TIME_ZONE,
   workdayStart: WORKDAY_START,
   workdayEnd: WORKDAY_END,
