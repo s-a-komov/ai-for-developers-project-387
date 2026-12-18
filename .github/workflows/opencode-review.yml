@@ -114,27 +114,46 @@ jobs:
               "$END_MARKER"
           else
             # До первого мержа скриптов в базовой ветке используем встроенный разбор.
-            sed -r 's/\x1B\[[0-9;]*[mK]//g' "$RUNNER_TEMP/opencode-review.log" > "$RUNNER_TEMP/opencode-review.clean.log"
-            awk -v start="$START_MARKER" -v end="$END_MARKER" '
-              index($0, start) {
-                capture = 1
-                rest = substr($0, index($0, start) + length(start))
-                if (length(rest) > 0) print rest
-                next
-              }
-              index($0, end) {
-                capture = 0
-                before = substr($0, 1, index($0, end) - 1)
-                if (length(before) > 0) print before
-                next
-              }
-              capture { print }
-            ' "$RUNNER_TEMP/opencode-review.clean.log" > "$RUNNER_TEMP/opencode-review.md"
-            if [ ! -s "$RUNNER_TEMP/opencode-review.md" ]; then
-              echo "OpenCode finished without a marked review. Last output lines:"
-              tail -n 100 "$RUNNER_TEMP/opencode-review.clean.log" || true
-              exit 1
-            fi
+            REVIEW_INPUT="$RUNNER_TEMP/opencode-review.log" \
+            REVIEW_OUTPUT="$RUNNER_TEMP/opencode-review.md" \
+            START_MARKER="$START_MARKER" \
+            END_MARKER="$END_MARKER" \
+            node <<'NODE'
+          const fs = require('node:fs')
+          const clean = fs.readFileSync(process.env.REVIEW_INPUT, 'utf8').replace(
+            new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[mK]`, 'g'),
+            ''
+          )
+          const lines = clean.split(/\r?\n/)
+          const startMarker = process.env.START_MARKER
+          const endMarker = process.env.END_MARKER
+          let capture = false
+          const out = []
+          for (const line of lines) {
+            const startAt = line.indexOf(startMarker)
+            if (startAt !== -1) {
+              capture = true
+              const rest = line.slice(startAt + startMarker.length)
+              if (rest.length > 0) out.push(rest)
+              continue
+            }
+            const endAt = line.indexOf(endMarker)
+            if (endAt !== -1) {
+              capture = false
+              const before = line.slice(0, endAt)
+              if (before.length > 0) out.push(before)
+              continue
+            }
+            if (capture) out.push(line)
+          }
+          const review = out.join('\n').trim()
+          if (!review) {
+            console.error('OpenCode finished without a marked review. Last output lines:')
+            console.error(lines.slice(-100).join('\n'))
+            process.exit(1)
+          }
+          fs.writeFileSync(process.env.REVIEW_OUTPUT, `${review}\n`)
+          NODE
           fi
 
       - name: Publish review summary

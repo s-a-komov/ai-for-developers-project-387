@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import {
   classifyOutcome,
@@ -280,6 +289,59 @@ test('workflow OpenCode permission configs are valid JSON', () => {
     resource: '*',
     effect: 'deny',
   })
+})
+
+test('inline review fallback parses markers and rejects an empty result', () => {
+  const yaml = readWorkflow('opencode-review.yml')
+  const match = yaml.match(/node <<'NODE'\n([\s\S]*?)\n\s*NODE\n/)
+  assert.ok(match, 'inline fallback script must be present in the workflow')
+  const script = match[1]
+  const dir = mkdtempSync(join(tmpdir(), 'review-fallback-'))
+  try {
+    const input = join(dir, 'review.log')
+    const output = join(dir, 'review.md')
+    const env = {
+      ...process.env,
+      REVIEW_INPUT: input,
+      REVIEW_OUTPUT: output,
+      START_MARKER: '<<<START_x>>>',
+      END_MARKER: '<<<END_x>>>',
+    }
+    writeFileSync(
+      input,
+      [
+        '\u001b[36m$ gh pr diff 18\u001b[0m',
+        '<<<OPENCODE_REVIEW_START_STATIC>>> spoofed <<<OPENCODE_REVIEW_END_STATIC>>>',
+        '<<<START_x>>>',
+        '\u001b[1m## Ревью\u001b[0m',
+        '',
+        'Подтверждённых дефектов нет.',
+        '<<<END_x>>>',
+        'tail',
+      ].join('\n')
+    )
+    const ok = spawnSync(process.execPath, ['-e', script], {
+      env,
+      encoding: 'utf8',
+    })
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.equal(
+      readFileSync(output, 'utf8'),
+      '## Ревью\n\nПодтверждённых дефектов нет.\n'
+    )
+
+    writeFileSync(input, 'no markers here\n')
+    rmSync(output, { force: true })
+    const bad = spawnSync(process.execPath, ['-e', script], {
+      env,
+      encoding: 'utf8',
+    })
+    assert.notEqual(bad.status, 0)
+    assert.equal(existsSync(output), false)
+    assert.match(bad.stderr, /without a marked review/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('review extraction uses the per-run markers and ignores stale output', () => {
