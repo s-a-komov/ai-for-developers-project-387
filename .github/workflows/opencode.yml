@@ -49,6 +49,13 @@ jobs:
     outputs:
       allowed: ${{ steps.check.outputs.allowed }}
     steps:
+      # Скрипты бюджета берутся из доверенной ветки по умолчанию, а не из PR.
+      - name: Checkout budget checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
       - name: Check pull request run budget
         id: check
         env:
@@ -60,55 +67,7 @@ jobs:
           CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
           RUN_TITLE: "opencode request #${{ github.event.issue.number || github.event.pull_request.number }}"
           PR_AGENT_LIMIT: 3
-        run: |
-          set -euo pipefail
-          is_pr=false
-          if [ "$EVENT_NAME" = "pull_request_review_comment" ] || [ "$ISSUE_IS_PR" = "true" ]; then
-            is_pr=true
-          fi
-          if [ "$is_pr" != "true" ]; then
-            echo "allowed=true" >> "$GITHUB_OUTPUT"
-            echo "Not a pull request: PR run limit does not apply."
-            exit 0
-          fi
-
-          used=0
-          seen_current=false
-          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/opencode.yml/runs?per_page=100" \
-            --jq ".workflow_runs[] | select(.display_title == \"$RUN_TITLE\") | [.id, .run_attempt] | @tsv")
-          while IFS=$'\t' read -r run_id attempt; do
-            [ -z "${run_id:-}" ] && continue
-            if [ "$run_id" = "$CURRENT_RUN_ID" ]; then
-              seen_current=true
-              used=$((used + attempt - 1))
-            else
-              used=$((used + attempt))
-            fi
-          done <<< "$runs"
-          if [ "$seen_current" != "true" ]; then
-            used=$((used + CURRENT_RUN_ATTEMPT - 1))
-          fi
-
-          echo "PR #$NUMBER: used=$used limit=$PR_AGENT_LIMIT current_run_attempt=$CURRENT_RUN_ATTEMPT"
-          if [ "$used" -lt "$PR_AGENT_LIMIT" ]; then
-            echo "allowed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "allowed=false" >> "$GITHUB_OUTPUT"
-          sha=$(gh pr view "$NUMBER" --json headRefOid --jq .headRefOid)
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          {
-            echo "Лимит запусков агента на этот PR исчерпан: \`limit_exhausted\`."
-            echo
-            echo "- Причина: \`limit_exhausted\` (использовано $used из $PR_AGENT_LIMIT попыток)."
-            echo "- Последний SHA: \`$sha\`."
-            echo "- Статус: нужен человек."
-            echo "- Логи: $run_url"
-            echo
-            echo "Новая команда \`/oc\` не вызывала модель. Следующее действие выбирает человек."
-          } > "$RUNNER_TEMP/limit-report.md"
-          gh pr comment "$NUMBER" --body-file "$RUNNER_TEMP/limit-report.md"
+        run: node .github/scripts/pr-budget.mjs
 
   opencode:
     needs: budget
@@ -120,7 +79,14 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
-      reason: ${{ steps.outcome.outputs.reason }}
+      preflight: ${{ steps.preflight.outcome }}
+      checkout: ${{ steps.checkout.outcome }}
+      node: ${{ steps.node.outcome }}
+      install_opencode: ${{ steps.install_opencode.outcome }}
+      install_skills: ${{ steps.install_skills.outcome }}
+      git_author: ${{ steps.git_author.outcome }}
+      agent: ${{ steps.agent.outcome }}
+      agent_exit_code: ${{ steps.agent.outputs.exit_code }}
     steps:
       - name: Check required secrets
         id: preflight
@@ -145,6 +111,7 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -205,37 +172,16 @@ jobs:
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           exit "$code"
 
-      - name: Classify agent outcome
-        id: outcome
-        if: always()
-        env:
-          PREFLIGHT_OUTCOME: ${{ steps.preflight.outcome }}
-          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
-          NODE_OUTCOME: ${{ steps.node.outcome }}
-          INSTALL_OPENCODE_OUTCOME: ${{ steps.install_opencode.outcome }}
-          INSTALL_SKILLS_OUTCOME: ${{ steps.install_skills.outcome }}
-          GIT_AUTHOR_OUTCOME: ${{ steps.git_author.outcome }}
-          AGENT_OUTCOME: ${{ steps.agent.outcome }}
-          AGENT_EXIT_CODE: ${{ steps.agent.outputs.exit_code }}
-        run: |
-          set -euo pipefail
-          if [ "$AGENT_EXIT_CODE" = "124" ] || [ "$AGENT_EXIT_CODE" = "137" ]; then
-            reason=timeout
-          elif [ "$AGENT_OUTCOME" = "failure" ] && [ -z "$AGENT_EXIT_CODE" ]; then
-            # Шаг агента прерван тайм-аутом раннера до записи кода выхода.
-            reason=timeout
-          elif [ "$PREFLIGHT_OUTCOME" != "success" ] || [ "$CHECKOUT_OUTCOME" != "success" ] || [ "$NODE_OUTCOME" != "success" ] || [ "$INSTALL_OPENCODE_OUTCOME" != "success" ] || [ "$INSTALL_SKILLS_OUTCOME" != "success" ] || [ "$GIT_AUTHOR_OUTCOME" != "success" ]; then
-            reason=infra
-          elif [ "$AGENT_OUTCOME" != "success" ]; then
-            reason=agent_failed
-          else
-            reason=success
-          fi
-          echo "reason=$reason" >> "$GITHUB_OUTPUT"
-          echo "Agent outcome: $reason"
-
       - name: Fail job when agent did not succeed
-        if: always() && steps.outcome.outputs.reason != 'success'
+        if: |
+          always() &&
+          (steps.preflight.outcome != 'success' ||
+           steps.checkout.outcome != 'success' ||
+           steps.node.outcome != 'success' ||
+           steps.install_opencode.outcome != 'success' ||
+           steps.install_skills.outcome != 'success' ||
+           steps.git_author.outcome != 'success' ||
+           steps.agent.outcome != 'success')
         run: exit 1
 
   # Отдельное задание без модели публикует итог после остановки агента.
@@ -243,8 +189,11 @@ jobs:
     needs: [budget, opencode]
     if: |
       always() &&
-      (needs.budget.result != 'success' ||
-       (needs.budget.outputs.allowed == 'true' && needs.opencode.result != 'skipped' && needs.opencode.outputs.reason != 'success'))
+      (needs.budget.result == 'failure' ||
+       needs.budget.result == 'cancelled' ||
+       (needs.budget.result == 'success' &&
+        needs.budget.outputs.allowed == 'true' &&
+        (needs.opencode.result == 'failure' || needs.opencode.result == 'cancelled')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -252,50 +201,29 @@ jobs:
       issues: write
       pull-requests: write
     steps:
+      # Скрипты отчёта берутся из доверенной ветки по умолчанию, а не из PR.
+      - name: Checkout outcome reporter
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
       - name: Publish agent outcome
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
           ISSUE_IS_PR: ${{ github.event.issue.pull_request && 'true' || 'false' }}
           NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-          REASON: ${{ needs.opencode.outputs.reason }}
           BUDGET_RESULT: ${{ needs.budget.result }}
+          BUDGET_ALLOWED: ${{ needs.budget.outputs.allowed }}
           OPENCODE_RESULT: ${{ needs.opencode.result }}
+          OPENCODE_PREFLIGHT: ${{ needs.opencode.outputs.preflight }}
+          OPENCODE_CHECKOUT: ${{ needs.opencode.outputs.checkout }}
+          OPENCODE_NODE: ${{ needs.opencode.outputs.node }}
+          OPENCODE_INSTALL_OPENCODE: ${{ needs.opencode.outputs.install_opencode }}
+          OPENCODE_INSTALL_SKILLS: ${{ needs.opencode.outputs.install_skills }}
+          OPENCODE_GIT_AUTHOR: ${{ needs.opencode.outputs.git_author }}
+          OPENCODE_AGENT: ${{ needs.opencode.outputs.agent }}
+          OPENCODE_AGENT_EXIT_CODE: ${{ needs.opencode.outputs.agent_exit_code }}
           EVENT_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          reason="${REASON:-}"
-          if [ -z "$reason" ]; then
-            if [ "$BUDGET_RESULT" != "success" ]; then
-              reason=infra
-            elif [ "$OPENCODE_RESULT" = "cancelled" ]; then
-              reason=agent_failed
-            else
-              reason=infra
-            fi
-          fi
-          is_pr=false
-          if [ "$EVENT_NAME" = "pull_request_review_comment" ] || [ "$ISSUE_IS_PR" = "true" ]; then
-            is_pr=true
-          fi
-          if [ "$is_pr" = "true" ]; then
-            sha=$(gh pr view "$NUMBER" --json headRefOid --jq .headRefOid)
-          else
-            sha="$EVENT_SHA"
-          fi
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          {
-            echo "Запуск агента завершился без ответа: \`$reason\`."
-            echo
-            echo "- Причина: \`$reason\`."
-            echo "- Последний SHA: \`$sha\`."
-            echo "- Статус: нужен человек."
-            echo "- Логи: $run_url"
-            echo
-            echo "Автоматического повтора и исправлений нет; следующее действие выбирает человек."
-          } > "$RUNNER_TEMP/outcome-report.md"
-          if [ "$is_pr" = "true" ]; then
-            gh pr comment "$NUMBER" --body-file "$RUNNER_TEMP/outcome-report.md"
-          else
-            gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/outcome-report.md"
-          fi
+        run: node .github/scripts/report-outcome.mjs

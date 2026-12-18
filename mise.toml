@@ -7,6 +7,7 @@ pnpm = "12.6.0"
 hk = "2.15.0"
 pitchfork = "2.37.0"
 gh = "2.106.1"
+actionlint = "1.7.12"
 
 [env]
 _.path = ["./node_modules/.bin"]
@@ -51,6 +52,10 @@ run = "pnpm build"
 description = "Run oxlint"
 run = "pnpm lint"
 
+[tasks."lint:workflows"]
+description = "Lint GitHub Actions workflows with actionlint"
+run = "actionlint"
+
 [tasks.typecheck]
 description = "Type-check the project"
 run = "pnpm typecheck"
@@ -71,6 +76,10 @@ run = "pnpm test:ui"
 description = "Run the Playwright browser smoke test"
 run = "pnpm test:e2e"
 
+[tasks."test:workflow"]
+description = "Run workflow budget, outcome and review-parser tests"
+run = "node --test .github/scripts/workflow-logic.test.mjs"
+
 [tasks."contract:compile"]
 description = "Compile TypeSpec into spec/openapi.yaml"
 run = "pnpm contract:compile"
@@ -88,12 +97,14 @@ run = [
 ]
 
 [tasks.check]
-description = "Full gate: contract, lint, typecheck, API, UI and browser tests"
+description = "Full gate: contract, lint, typecheck, workflow logic, API, UI and browser tests"
 run = [
   { task = "install" },
   { task = "contract:check" },
   { task = "lint" },
+  { task = "lint:workflows" },
   { task = "typecheck" },
+  { task = "test:workflow" },
   { task = "test:api" },
   { task = "test:ui" },
   { task = "test:browser" },
@@ -105,7 +116,9 @@ run = [
   { task = "install" },
   { task = "contract:check" },
   { task = "lint" },
+  { task = "lint:workflows" },
   { task = "typecheck" },
+  { task = "test:workflow" },
   { task = "test:api" },
   { task = "test:ui" },
 ]

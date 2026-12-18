@@ -41,6 +41,20 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      # Извлекать отзыв можно только доверенным скриптом из базовой ветки,
+      # а не кодом из checkout PR.
+      - name: Extract trusted workflow scripts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trusted-workflow"
+          if git cat-file -e "${BASE_SHA}:.github/scripts/extract-review.mjs" 2>/dev/null; then
+            git archive "$BASE_SHA" .github/scripts | tar -x -C "$RUNNER_TEMP/trusted-workflow"
+          else
+            echo "Base branch has no workflow scripts yet; the inline extractor will be used."
+          fi
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
@@ -89,27 +103,57 @@ jobs:
             exit "$code"
           fi
           # В обычном выводе CLI смешивает текст, tool calls и ANSI-коды.
-          # Забираем только финальный отзыв между одноразовыми маркерами.
-          sed -r 's/\x1B\[[0-9;]*[mK]//g' "$RUNNER_TEMP/opencode-review.log" > "$RUNNER_TEMP/opencode-review.clean.log"
-          awk -v start="$START_MARKER" -v end="$END_MARKER" '
-            index($0, start) {
-              capture = 1
-              rest = substr($0, index($0, start) + length(start))
-              if (length(rest) > 0) print rest
-              next
+          # Забираем только финальный отзыв между одноразовыми маркерами
+          # доверенным скриптом из базовой ветки.
+          REVIEW_SCRIPT="$RUNNER_TEMP/trusted-workflow/.github/scripts/extract-review.mjs"
+          if [ -f "$REVIEW_SCRIPT" ]; then
+            node "$REVIEW_SCRIPT" \
+              "$RUNNER_TEMP/opencode-review.log" \
+              "$RUNNER_TEMP/opencode-review.md" \
+              "$START_MARKER" \
+              "$END_MARKER"
+          else
+            # До первого мержа скриптов в базовой ветке используем встроенный разбор.
+            REVIEW_INPUT="$RUNNER_TEMP/opencode-review.log" \
+            REVIEW_OUTPUT="$RUNNER_TEMP/opencode-review.md" \
+            START_MARKER="$START_MARKER" \
+            END_MARKER="$END_MARKER" \
+            node <<'NODE'
+          const fs = require('node:fs')
+          const clean = fs.readFileSync(process.env.REVIEW_INPUT, 'utf8').replace(
+            new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[mK]`, 'g'),
+            ''
+          )
+          const lines = clean.split(/\r?\n/)
+          const startMarker = process.env.START_MARKER
+          const endMarker = process.env.END_MARKER
+          let capture = false
+          const out = []
+          for (const line of lines) {
+            const startAt = line.indexOf(startMarker)
+            if (startAt !== -1) {
+              capture = true
+              const rest = line.slice(startAt + startMarker.length)
+              if (rest.length > 0) out.push(rest)
+              continue
             }
-            index($0, end) {
-              capture = 0
-              before = substr($0, 1, index($0, end) - 1)
-              if (length(before) > 0) print before
-              next
+            const endAt = line.indexOf(endMarker)
+            if (endAt !== -1) {
+              capture = false
+              const before = line.slice(0, endAt)
+              if (before.length > 0) out.push(before)
+              continue
             }
-            capture { print }
-          ' "$RUNNER_TEMP/opencode-review.clean.log" > "$RUNNER_TEMP/opencode-review.md"
-          if [ ! -s "$RUNNER_TEMP/opencode-review.md" ]; then
-            echo "OpenCode finished without a marked review. Last output lines:"
-            tail -n 100 "$RUNNER_TEMP/opencode-review.clean.log" || true
-            exit 1
+            if (capture) out.push(line)
+          }
+          const review = out.join('\n').trim()
+          if (!review) {
+            console.error('OpenCode finished without a marked review. Last output lines:')
+            console.error(lines.slice(-100).join('\n'))
+            process.exit(1)
+          }
+          fs.writeFileSync(process.env.REVIEW_OUTPUT, `${review}\n`)
+          NODE
           fi
 
       - name: Publish review summary
