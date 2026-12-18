@@ -65,17 +65,10 @@ export function outcomeReportReason({ reason, budgetResult, opencodeResult }) {
   return 'infra'
 }
 
-export function shouldRunReport({
-  budgetResult,
-  budgetAllowed,
-  opencodeResult,
-  opencodeReason,
-}) {
+export function shouldRunReport({ budgetResult, budgetAllowed, opencodeResult }) {
   if (budgetResult === 'failure' || budgetResult === 'cancelled') return true
-  if (budgetResult !== 'success') return false
-  if (budgetAllowed !== 'true') return false
-  if (opencodeResult === 'skipped') return false
-  return opencodeReason !== 'success'
+  if (budgetResult !== 'success' || budgetAllowed !== 'true') return false
+  return opencodeResult === 'failure' || opencodeResult === 'cancelled'
 }
 
 export function stripAnsi(text) {

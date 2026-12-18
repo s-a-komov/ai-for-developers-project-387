@@ -7,6 +7,7 @@ pnpm = "12.6.0"
 hk = "2.15.0"
 pitchfork = "2.37.0"
 gh = "2.106.1"
+actionlint = "1.7.12"
 
 [env]
 _.path = ["./node_modules/.bin"]
@@ -50,6 +51,10 @@ run = "pnpm build"
 [tasks.lint]
 description = "Run oxlint"
 run = "pnpm lint"
+
+[tasks."lint:workflows"]
+description = "Lint GitHub Actions workflows with actionlint"
+run = "actionlint"
 
 [tasks.typecheck]
 description = "Type-check the project"
@@ -97,6 +102,7 @@ run = [
   { task = "install" },
   { task = "contract:check" },
   { task = "lint" },
+  { task = "lint:workflows" },
   { task = "typecheck" },
   { task = "test:workflow" },
   { task = "test:api" },
@@ -110,6 +116,7 @@ run = [
   { task = "install" },
   { task = "contract:check" },
   { task = "lint" },
+  { task = "lint:workflows" },
   { task = "typecheck" },
   { task = "test:workflow" },
   { task = "test:api" },

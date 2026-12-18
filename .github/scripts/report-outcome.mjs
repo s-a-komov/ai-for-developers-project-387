@@ -1,11 +1,36 @@
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { isPullRequestTarget, outcomeReportReason } from './lib.mjs'
+import {
+  classifyOutcome,
+  isPullRequestTarget,
+  outcomeReportReason,
+  shouldRunReport,
+} from './lib.mjs'
 
 const env = process.env
+if (
+  !shouldRunReport({
+    budgetResult: env.BUDGET_RESULT,
+    budgetAllowed: env.BUDGET_ALLOWED,
+    opencodeResult: env.OPENCODE_RESULT,
+  })
+) {
+  console.log('Report is not required for this run.')
+  process.exit(0)
+}
+const classified = classifyOutcome({
+  preflight: env.OPENCODE_PREFLIGHT,
+  checkout: env.OPENCODE_CHECKOUT,
+  node: env.OPENCODE_NODE,
+  installOpencode: env.OPENCODE_INSTALL_OPENCODE,
+  installSkills: env.OPENCODE_INSTALL_SKILLS,
+  gitAuthor: env.OPENCODE_GIT_AUTHOR,
+  agent: env.OPENCODE_AGENT,
+  agentExitCode: env.OPENCODE_AGENT_EXIT_CODE,
+})
 const reason = outcomeReportReason({
-  reason: env.REASON || '',
+  reason: classified === 'success' ? '' : classified,
   budgetResult: env.BUDGET_RESULT,
   opencodeResult: env.OPENCODE_RESULT,
 })

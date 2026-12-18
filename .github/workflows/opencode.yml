@@ -49,9 +49,11 @@ jobs:
     outputs:
       allowed: ${{ steps.check.outputs.allowed }}
     steps:
+      # Скрипты бюджета берутся из доверенной ветки по умолчанию, а не из PR.
       - name: Checkout budget checker
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Check pull request run budget
@@ -77,7 +79,14 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
-      reason: ${{ steps.outcome.outputs.reason }}
+      preflight: ${{ steps.preflight.outcome }}
+      checkout: ${{ steps.checkout.outcome }}
+      node: ${{ steps.node.outcome }}
+      install_opencode: ${{ steps.install_opencode.outcome }}
+      install_skills: ${{ steps.install_skills.outcome }}
+      git_author: ${{ steps.git_author.outcome }}
+      agent: ${{ steps.agent.outcome }}
+      agent_exit_code: ${{ steps.agent.outputs.exit_code }}
     steps:
       - name: Check required secrets
         id: preflight
@@ -102,6 +111,7 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -162,22 +172,16 @@ jobs:
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           exit "$code"
 
-      - name: Classify agent outcome
-        id: outcome
-        if: always()
-        env:
-          PREFLIGHT_OUTCOME: ${{ steps.preflight.outcome }}
-          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
-          NODE_OUTCOME: ${{ steps.node.outcome }}
-          INSTALL_OPENCODE_OUTCOME: ${{ steps.install_opencode.outcome }}
-          INSTALL_SKILLS_OUTCOME: ${{ steps.install_skills.outcome }}
-          GIT_AUTHOR_OUTCOME: ${{ steps.git_author.outcome }}
-          AGENT_OUTCOME: ${{ steps.agent.outcome }}
-          AGENT_EXIT_CODE: ${{ steps.agent.outputs.exit_code }}
-        run: node .github/scripts/classify-outcome.mjs
-
       - name: Fail job when agent did not succeed
-        if: always() && steps.outcome.outputs.reason != 'success'
+        if: |
+          always() &&
+          (steps.preflight.outcome != 'success' ||
+           steps.checkout.outcome != 'success' ||
+           steps.node.outcome != 'success' ||
+           steps.install_opencode.outcome != 'success' ||
+           steps.install_skills.outcome != 'success' ||
+           steps.git_author.outcome != 'success' ||
+           steps.agent.outcome != 'success')
         run: exit 1
 
   # Отдельное задание без модели публикует итог после остановки агента.
@@ -187,7 +191,9 @@ jobs:
       always() &&
       (needs.budget.result == 'failure' ||
        needs.budget.result == 'cancelled' ||
-       (needs.budget.result == 'success' && needs.budget.outputs.allowed == 'true' && needs.opencode.result != 'skipped' && needs.opencode.outputs.reason != 'success'))
+       (needs.budget.result == 'success' &&
+        needs.budget.outputs.allowed == 'true' &&
+        (needs.opencode.result == 'failure' || needs.opencode.result == 'cancelled')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -195,9 +201,11 @@ jobs:
       issues: write
       pull-requests: write
     steps:
+      # Скрипты отчёта берутся из доверенной ветки по умолчанию, а не из PR.
       - name: Checkout outcome reporter
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Publish agent outcome
@@ -206,8 +214,16 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           ISSUE_IS_PR: ${{ github.event.issue.pull_request && 'true' || 'false' }}
           NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-          REASON: ${{ needs.opencode.outputs.reason }}
           BUDGET_RESULT: ${{ needs.budget.result }}
+          BUDGET_ALLOWED: ${{ needs.budget.outputs.allowed }}
           OPENCODE_RESULT: ${{ needs.opencode.result }}
+          OPENCODE_PREFLIGHT: ${{ needs.opencode.outputs.preflight }}
+          OPENCODE_CHECKOUT: ${{ needs.opencode.outputs.checkout }}
+          OPENCODE_NODE: ${{ needs.opencode.outputs.node }}
+          OPENCODE_INSTALL_OPENCODE: ${{ needs.opencode.outputs.install_opencode }}
+          OPENCODE_INSTALL_SKILLS: ${{ needs.opencode.outputs.install_skills }}
+          OPENCODE_GIT_AUTHOR: ${{ needs.opencode.outputs.git_author }}
+          OPENCODE_AGENT: ${{ needs.opencode.outputs.agent }}
+          OPENCODE_AGENT_EXIT_CODE: ${{ needs.opencode.outputs.agent_exit_code }}
           EVENT_SHA: ${{ github.sha }}
         run: node .github/scripts/report-outcome.mjs

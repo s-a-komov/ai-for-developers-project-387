@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   classifyOutcome,
@@ -9,6 +10,9 @@ import {
   outcomeReportReason,
   shouldRunReport,
 } from './lib.mjs'
+
+const readWorkflow = (name) =>
+  readFileSync(new URL(`../workflows/${name}`, import.meta.url), 'utf8')
 
 test('pull request targets are detected for both comment events', () => {
   assert.equal(isPullRequestTarget('issue_comment', 'true'), true)
@@ -170,7 +174,6 @@ test('normal comments, bots and untrusted authors do not trigger a report', () =
       budgetResult: 'skipped',
       budgetAllowed: '',
       opencodeResult: 'skipped',
-      opencodeReason: '',
     }),
     false
   )
@@ -179,7 +182,6 @@ test('normal comments, bots and untrusted authors do not trigger a report', () =
       budgetResult: 'success',
       budgetAllowed: 'false',
       opencodeResult: 'skipped',
-      opencodeReason: '',
     }),
     false
   )
@@ -188,7 +190,6 @@ test('normal comments, bots and untrusted authors do not trigger a report', () =
       budgetResult: 'success',
       budgetAllowed: 'true',
       opencodeResult: 'skipped',
-      opencodeReason: '',
     }),
     false
   )
@@ -197,7 +198,6 @@ test('normal comments, bots and untrusted authors do not trigger a report', () =
       budgetResult: 'failure',
       budgetAllowed: '',
       opencodeResult: 'skipped',
-      opencodeReason: '',
     }),
     true
   )
@@ -206,7 +206,6 @@ test('normal comments, bots and untrusted authors do not trigger a report', () =
       budgetResult: 'cancelled',
       budgetAllowed: '',
       opencodeResult: 'skipped',
-      opencodeReason: '',
     }),
     true
   )
@@ -215,7 +214,14 @@ test('normal comments, bots and untrusted authors do not trigger a report', () =
       budgetResult: 'success',
       budgetAllowed: 'true',
       opencodeResult: 'failure',
-      opencodeReason: 'timeout',
+    }),
+    true
+  )
+  assert.equal(
+    shouldRunReport({
+      budgetResult: 'success',
+      budgetAllowed: 'true',
+      opencodeResult: 'cancelled',
     }),
     true
   )
@@ -224,10 +230,56 @@ test('normal comments, bots and untrusted authors do not trigger a report', () =
       budgetResult: 'success',
       budgetAllowed: 'true',
       opencodeResult: 'success',
-      opencodeReason: 'success',
     }),
     false
   )
+})
+
+test('report job condition rejects skipped budget and non-success agent runs', () => {
+  const yaml = readWorkflow('opencode.yml')
+  const start = yaml.indexOf('\n  report:')
+  assert.notEqual(start, -1)
+  const end = yaml.indexOf('\n    runs-on:', start)
+  const block = yaml.slice(start, end)
+  assert.match(block, /needs\.budget\.result == 'failure'/)
+  assert.match(block, /needs\.budget\.result == 'cancelled'/)
+  assert.match(block, /needs\.opencode\.result == 'failure'/)
+  assert.match(block, /needs\.opencode\.result == 'cancelled'/)
+  assert.doesNotMatch(block, /needs\.budget\.result != 'success'/)
+  assert.doesNotMatch(block, /opencode\.outputs\.reason/)
+})
+
+test('privileged jobs run helper scripts from a trusted default-branch checkout', () => {
+  const opencode = readWorkflow('opencode.yml')
+  const defaultBranchRefs = opencode.match(
+    /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g
+  )
+  assert.ok(defaultBranchRefs && defaultBranchRefs.length >= 3)
+  assert.doesNotMatch(opencode, /pull_request\.head\.sha/)
+
+  const review = readWorkflow('opencode-review.yml')
+  assert.match(review, /git archive "\$BASE_SHA" \.github\/scripts/)
+  assert.match(review, /\$RUNNER_TEMP\/trusted-workflow\/\.github\/scripts\/extract-review\.mjs/)
+  assert.doesNotMatch(review, /node \.github\/scripts\//)
+})
+
+test('workflow OpenCode permission configs are valid JSON', () => {
+  const opencodeConfig = readWorkflow('opencode.yml').match(
+    /OPENCODE_CONFIG_CONTENT: '([^']+)'/
+  )
+  assert.ok(opencodeConfig)
+  assert.doesNotThrow(() => JSON.parse(opencodeConfig[1]))
+
+  const reviewConfig = readWorkflow('opencode-review.yml').match(
+    /OPENCODE_CONFIG_CONTENT: '([^']+)'/
+  )
+  assert.ok(reviewConfig)
+  const parsed = JSON.parse(reviewConfig[1])
+  assert.deepEqual(parsed.permissions[0], {
+    action: '*',
+    resource: '*',
+    effect: 'deny',
+  })
 })
 
 test('review extraction uses the per-run markers and ignores stale output', () => {
