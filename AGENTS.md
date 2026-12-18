@@ -84,4 +84,6 @@ Single-context: `GLOSSARY.md` at the repo root and ADRs in `docs/adr/`. See `doc
 - Client API access: `src/lib/api.ts` (adapter over the generated `src/client/` SDK); async loading state: `src/hooks/use-async-data.ts`.
 - Tests: API `server/app.test.ts`, UI `src/App.test.tsx` with `src/test/mock-api.ts`, browser smoke `e2e/`.
 - Verification: run `mise run check` before finishing. CI: `.github/workflows/ci.yml` (`jdx/mise-action@v5` + Playwright install + `mise run check`).
+- Agent workflows: `.github/workflows/opencode.yml` (`/oc` in issues and PRs, PR run budget in the `budget` job, outcomes in `report`), `.github/workflows/opencode-triage.yml` (new issue triage), `.github/workflows/opencode-review.yml` (independent PR review using `REVIEW.md`).
+- Review and PR: `REVIEW.md` holds the calendar review criteria passed to the auto-reviewer; `.github/pull_request_template.md` requires checks, risk and rollback sections; `README.md` documents the workflow settings, tokens, timeouts and limits.
 - Mutation check recorded for spec #13: forcing `isTaken = false` in `server/booking.ts` makes `mise run test:api` fail on the occupied-slot and concurrent `POST` tests (`409` becomes `201`); restore the guard afterwards. See the README section «Проверка теста на конфликт слотов».
