@@ -71,6 +71,10 @@ run = "pnpm test:ui"
 description = "Run the Playwright browser smoke test"
 run = "pnpm test:e2e"
 
+[tasks."test:workflow"]
+description = "Run workflow budget, outcome and review-parser tests"
+run = "node --test .github/scripts/workflow-logic.test.mjs"
+
 [tasks."contract:compile"]
 description = "Compile TypeSpec into spec/openapi.yaml"
 run = "pnpm contract:compile"
@@ -88,12 +92,13 @@ run = [
 ]
 
 [tasks.check]
-description = "Full gate: contract, lint, typecheck, API, UI and browser tests"
+description = "Full gate: contract, lint, typecheck, workflow logic, API, UI and browser tests"
 run = [
   { task = "install" },
   { task = "contract:check" },
   { task = "lint" },
   { task = "typecheck" },
+  { task = "test:workflow" },
   { task = "test:api" },
   { task = "test:ui" },
   { task = "test:browser" },
@@ -106,6 +111,7 @@ run = [
   { task = "contract:check" },
   { task = "lint" },
   { task = "typecheck" },
+  { task = "test:workflow" },
   { task = "test:api" },
   { task = "test:ui" },
 ]
