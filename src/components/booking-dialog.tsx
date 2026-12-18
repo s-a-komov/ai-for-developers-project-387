@@ -21,7 +21,7 @@ import {
   type Slot,
 } from '@/lib/api'
 import { formatMoscowDate, formatMoscowTime } from '@/lib/format'
-import { validateGuestDetails } from '@/shared/booking'
+import { validateBookingDetails } from '@/shared/booking'
 
 interface BookingDialogProps {
   open: boolean
@@ -46,6 +46,7 @@ export function BookingDialog({
 }: BookingDialogProps) {
   const [guestName, setGuestName] = useState('')
   const [phone, setPhone] = useState('')
+  const [topic, setTopic] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -54,6 +55,7 @@ export function BookingDialog({
   function reset() {
     setGuestName('')
     setPhone('')
+    setTopic('')
     setErrors({})
     setFormError(null)
     setSubmitting(false)
@@ -75,7 +77,7 @@ export function BookingDialog({
       return
     }
 
-    const validation = validateGuestDetails({ guestName, phone })
+    const validation = validateBookingDetails({ guestName, phone, topic })
     setErrors(validation.ok ? {} : validation.fields)
 
     if (!validation.ok) {
@@ -89,8 +91,9 @@ export function BookingDialog({
       const created = await createBooking({
         meetingTypeId: meetingType.id,
         start: slot.start,
-        guestName: validation.guest.guestName,
-        phone: validation.guest.phone,
+        guestName: validation.booking.guestName,
+        phone: validation.booking.phone,
+        topic: validation.booking.topic,
       })
       setBooking(created)
     } catch (error) {
@@ -141,6 +144,10 @@ export function BookingDialog({
                   {formatMoscowTime(booking.start)}–
                   {formatMoscowTime(booking.end)}
                 </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-sm font-medium">Тема разговора</dt>
+                <dd className="text-muted-foreground">{booking.topic}</dd>
               </div>
               <div className="space-y-1">
                 <dt className="text-sm font-medium">Имя</dt>
@@ -227,6 +234,38 @@ export function BookingDialog({
                 {errors.phone ? (
                   <p id="guest-phone-error" className="text-sm text-destructive">
                     {errors.phone}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="booking-topic">Тема разговора</Label>
+                <Input
+                  id="booking-topic"
+                  placeholder="О чём хотите поговорить"
+                  autoComplete="off"
+                  value={topic}
+                  onChange={(event) => {
+                    setTopic(event.target.value)
+                    if (errors.topic) {
+                      setErrors((current) => {
+                        const { topic: _ignored, ...rest } = current
+                        return rest
+                      })
+                    }
+                  }}
+                  disabled={submitting}
+                  aria-invalid={Boolean(errors.topic)}
+                  aria-describedby={
+                    errors.topic ? 'booking-topic-error' : undefined
+                  }
+                />
+                {errors.topic ? (
+                  <p
+                    id="booking-topic-error"
+                    className="text-sm text-destructive"
+                  >
+                    {errors.topic}
                   </p>
                 ) : null}
               </div>

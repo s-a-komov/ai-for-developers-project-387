@@ -14,6 +14,7 @@ export interface BookingRecord extends BookingInterval {
   id: string
   guestName: string
   phone: string
+  topic: string
   createdAt: string
 }
 

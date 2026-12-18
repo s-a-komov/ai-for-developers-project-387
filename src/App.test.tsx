@@ -14,6 +14,7 @@ import {
   mockApi,
   OWNER_FIXTURE,
   OWNER_MEETINGS_FIXTURE,
+  requestBody,
   requestMethod,
   requestUrl,
   SPARSE_AVAILABILITY_FIXTURE,
@@ -204,6 +205,9 @@ describe('/owner', () => {
       within(table).getByRole('columnheader', { name: 'Тип встречи' }),
     ).toBeInTheDocument()
     expect(
+      within(table).getByRole('columnheader', { name: 'Тема разговора' }),
+    ).toBeInTheDocument()
+    expect(
       within(table).getByRole('columnheader', { name: 'Когда' }),
     ).toBeInTheDocument()
     expect(
@@ -219,6 +223,7 @@ describe('/owner', () => {
     const firstMeeting = OWNER_MEETINGS_FIXTURE[0]!
     const firstRow = rows[1]!
     expect(within(firstRow).getByText('Знакомство')).toBeInTheDocument()
+    expect(within(firstRow).getByText(firstMeeting.topic)).toBeInTheDocument()
     expect(
       within(firstRow).getByText('11 декабря, 12:00–12:30'),
     ).toBeInTheDocument()
@@ -231,6 +236,12 @@ describe('/owner', () => {
 
     const firstCard = cardItems[0]!
     expect(within(firstCard).getByText('Знакомство')).toBeInTheDocument()
+    expect(
+      within(firstCard).getByText('Тема разговора'),
+    ).toBeInTheDocument()
+    expect(
+      within(firstCard).getByText(firstMeeting.topic),
+    ).toBeInTheDocument()
     expect(
       within(firstCard).getByText('11 декабря, 12:00–12:30'),
     ).toBeInTheDocument()
@@ -431,16 +442,23 @@ describe('форма записи', () => {
     ).toBeInTheDocument()
   }
 
-  function fillForm(name: string, phone: string) {
+  function fillForm(
+    name: string,
+    phone: string,
+    topic = 'Хочу обсудить задачу',
+  ) {
     fireEvent.change(screen.getByLabelText('Имя'), {
       target: { value: name },
     })
     fireEvent.change(screen.getByLabelText('Телефон'), {
       target: { value: phone },
     })
+    fireEvent.change(screen.getByLabelText('Тема разговора'), {
+      target: { value: topic },
+    })
   }
 
-  it('открывается по клику на слот и валидирует имя и телефон', async () => {
+  it('открывается по клику на слот и валидирует имя, телефон и тему', async () => {
     mockApi()
     await openBookingDialog()
 
@@ -452,6 +470,7 @@ describe('форма записи', () => {
 
     expect(await screen.findByText('Укажите имя')).toBeInTheDocument()
     expect(screen.getByText('Укажите телефон')).toBeInTheDocument()
+    expect(screen.getByText('Укажите тему разговора')).toBeInTheDocument()
 
     fillForm('а'.repeat(81), '12-34')
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
@@ -464,11 +483,70 @@ describe('форма записи', () => {
     ).toBeInTheDocument()
   })
 
-  it('после успешной отправки показывает подтверждение с деталями', async () => {
+  it('показывает ошибку пустой и слишком длинной темы и не отправляет форму', async () => {
+    const fetchMock = mockApi()
+    await openBookingDialog()
+
+    fillForm('Анна Петрова', '+7 900 123-45-67', '   ')
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+    expect(
+      await screen.findByText('Укажите тему разговора'),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Тема разговора'), {
+      target: { value: 'а'.repeat(201) },
+    })
+
+    expect(
+      screen.queryByText('Укажите тему разговора'),
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+    expect(
+      await screen.findByText('Тема не длиннее 200 символов'),
+    ).toBeInTheDocument()
+
+    const bookingPosts = fetchMock.mock.calls.filter(
+      ([input, init]) =>
+        requestUrl(input).endsWith('/api/bookings') &&
+        requestMethod(input, init) === 'POST',
+    )
+    expect(bookingPosts).toHaveLength(0)
+  })
+
+  it('отправляет обрезанную тему ровно из 200 символов', async () => {
+    const fetchMock = mockApi({ booking: 'success' })
+    await openBookingDialog()
+    const topic = 'а'.repeat(200)
+
+    fillForm('Анна Петрова', '+7 900 123-45-67', `  ${topic}  `)
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
+
+    expect(await screen.findByText('Вы записаны')).toBeInTheDocument()
+
+    const bookingPost = fetchMock.mock.calls.find(
+      ([input, init]) =>
+        requestUrl(input).endsWith('/api/bookings') &&
+        requestMethod(input, init) === 'POST',
+    )
+    expect(bookingPost).toBeDefined()
+    const body = JSON.parse(
+      await requestBody(bookingPost![0], bookingPost![1]),
+    ) as { topic: string }
+    expect(body.topic).toBe(topic)
+  })
+
+  it('после успешной отправки показывает подтверждение с деталями и темой', async () => {
     mockApi({ booking: 'success' })
     await openBookingDialog()
 
-    fillForm('  Анна Петрова  ', '+7 900 123-45-67')
+    fillForm(
+      '  Анна Петрова  ',
+      '+7 900 123-45-67',
+      '  Хочу обсудить задачу  ',
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }))
 
     expect(await screen.findByText('Вы записаны')).toBeInTheDocument()
@@ -478,6 +556,8 @@ describe('форма записи', () => {
     expect(
       screen.getByText('Знакомство · 11 декабря, 09:00–09:30'),
     ).toBeInTheDocument()
+    expect(screen.getByText('Тема разговора')).toBeInTheDocument()
+    expect(screen.getByText('Хочу обсудить задачу')).toBeInTheDocument()
     expect(screen.getByText('Анна Петрова')).toBeInTheDocument()
     expect(screen.getByText('+79001234567')).toBeInTheDocument()
     expect(

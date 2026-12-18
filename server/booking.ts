@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 
 import type { components } from '../src/shared/api.types.ts'
 import {
-  validateGuestDetails,
-  type GuestDetails,
+  validateBookingDetails,
+  type BookingDetails,
 } from '../src/shared/booking.ts'
 import { TIME_ZONE } from './domain.ts'
 import {
@@ -16,7 +16,7 @@ import type { MeetingType, Store } from './store.ts'
 
 type Booking = components['schemas']['Booking']
 
-export interface ValidBookingInput extends GuestDetails {
+export interface ValidBookingInput extends BookingDetails {
   meetingTypeId: string
   start: Temporal.Instant
 }
@@ -61,27 +61,28 @@ export function validateBookingRequest(body: unknown): BookingValidation {
     }
   }
 
-  const guest = validateGuestDetails({
+  const details = validateBookingDetails({
     guestName: source.guestName,
     phone: source.phone,
+    topic: source.topic,
   })
 
-  if (!guest.ok) {
-    Object.assign(fields, guest.fields)
+  if (!details.ok) {
+    Object.assign(fields, details.fields)
   }
 
   if (
     Object.keys(fields).length > 0 ||
     !meetingTypeId ||
     !start ||
-    !guest.ok
+    !details.ok
   ) {
     return { ok: false, fields }
   }
 
   return {
     ok: true,
-    input: { meetingTypeId, start, ...guest.guest },
+    input: { meetingTypeId, start, ...details.booking },
   }
 }
 
@@ -121,6 +122,7 @@ export function attemptBooking(
     end: slot.end.toString(),
     guestName: input.guestName,
     phone: input.phone,
+    topic: input.topic,
     createdAt: now.toString(),
   } satisfies Booking
 
@@ -131,6 +133,7 @@ export function attemptBooking(
     end: booking.end,
     guestName: booking.guestName,
     phone: booking.phone,
+    topic: booking.topic,
     createdAt: booking.createdAt,
   })
 
