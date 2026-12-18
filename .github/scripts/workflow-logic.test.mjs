@@ -98,6 +98,19 @@ test('budget counts re-runs and a missing current run attempt', () => {
   )
 })
 
+test('cancelled and timed-out runs still consume attempts', () => {
+  const runs = [
+    { id: 1, run_attempt: 1, status: 'completed', conclusion: 'cancelled' },
+    { id: 2, run_attempt: 1, status: 'completed', conclusion: 'timed_out' },
+    { id: 3, run_attempt: 1, status: 'completed', conclusion: 'failure' },
+  ]
+  const counted = countUsedAttempts(runs, 'current')
+  assert.deepEqual(
+    decideBudget({ ...counted, currentRunAttempt: 1, limit: 3 }),
+    { used: 3, allowed: false }
+  )
+})
+
 test('timeout is recognized by timeout exit codes and an interrupted step', () => {
   const base = {
     preflight: 'success',
