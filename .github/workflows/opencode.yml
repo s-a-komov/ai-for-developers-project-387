@@ -241,7 +241,10 @@ jobs:
   # Отдельное задание без модели публикует итог после остановки агента.
   report:
     needs: [budget, opencode]
-    if: always() && needs.budget.outputs.allowed == 'true' && needs.opencode.result != 'skipped' && needs.opencode.outputs.reason != 'success'
+    if: |
+      always() &&
+      (needs.budget.result != 'success' ||
+       (needs.budget.outputs.allowed == 'true' && needs.opencode.result != 'skipped' && needs.opencode.outputs.reason != 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -256,13 +259,16 @@ jobs:
           ISSUE_IS_PR: ${{ github.event.issue.pull_request && 'true' || 'false' }}
           NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
           REASON: ${{ needs.opencode.outputs.reason }}
+          BUDGET_RESULT: ${{ needs.budget.result }}
           OPENCODE_RESULT: ${{ needs.opencode.result }}
           EVENT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           reason="${REASON:-}"
           if [ -z "$reason" ]; then
-            if [ "$OPENCODE_RESULT" = "cancelled" ]; then
+            if [ "$BUDGET_RESULT" != "success" ]; then
+              reason=infra
+            elif [ "$OPENCODE_RESULT" = "cancelled" ]; then
               reason=agent_failed
             else
               reason=infra
