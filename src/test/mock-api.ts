@@ -50,7 +50,7 @@ export const OWNER_MEETINGS_FIXTURE: OwnerMeeting[] = [
     end: '2026-12-11T09:30:00Z',
     guestName: 'Анна Петрова',
     phone: '+79001234567',
-    topic: 'Хочу обсудить задачу и формат работы',
+    topic: 'Хочу обсудить задачу',
   },
   {
     id: 'meeting-2',

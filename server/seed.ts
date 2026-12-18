@@ -48,7 +48,7 @@ const DEMO_BOOKINGS: DemoBookingSeed[] = [
     time: '10:00',
     guestName: 'Анна Петрова',
     phone: '+79001234567',
-    topic: 'Хочу обсудить задачу и формат работы',
+    topic: 'Хочу обсудить задачу',
   },
   {
     meetingTypeId: 'consultation',
