@@ -285,6 +285,15 @@ test('privileged jobs run helper scripts from a trusted default-branch checkout'
   assert.doesNotMatch(review, /node \.github\/scripts\//)
 })
 
+test('interactive agent timeout leaves room for implement-spec', () => {
+  const yaml = readWorkflow('opencode.yml')
+  assert.match(yaml, /opencode:[\s\S]*?timeout-minutes: 30/)
+  assert.match(
+    yaml,
+    /Run OpenCode[\s\S]*?timeout-minutes: 26[\s\S]*?timeout -k 10s 1500s opencode run/
+  )
+})
+
 test('workflow OpenCode permission configs are valid JSON', () => {
   const opencodeConfig = readWorkflow('opencode.yml').match(
     /OPENCODE_CONFIG_CONTENT: '([^']+)'/
