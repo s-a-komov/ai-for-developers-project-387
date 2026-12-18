@@ -1,0 +1,110 @@
+name: browser-verify
+
+# Независимая браузерная проверка версии автора PR из точного head SHA.
+# Задание не использует секреты модели и имеет только contents: read.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: browser-verify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  browser-verify:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout pull request head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Verify checked out pull request head
+        id: head
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "Expected head: $EXPECTED_HEAD"
+          echo "Actual HEAD:   $actual"
+          echo "actual=$actual" >> "$GITHUB_OUTPUT"
+          if [ "$actual" != "$EXPECTED_HEAD" ]; then
+            echo "::error::Checked out commit $actual does not match pull request head $EXPECTED_HEAD"
+            exit 1
+          fi
+
+      - uses: jdx/mise-action@v5
+
+      - name: Install dependencies
+        run: mise run install
+
+      - name: Install Playwright Chromium
+        run: mise exec -- pnpm exec playwright install --with-deps chromium
+
+      - name: Run browser verification with trace
+        id: browser
+        shell: bash
+        env:
+          CI: 'true'
+          PLAYWRIGHT_TRACE: 'on'
+        run: |
+          set +e
+          mise run test:browser
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Write browser verification metadata
+        if: always()
+        shell: bash
+        env:
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          ACTUAL_HEAD: ${{ steps.head.outputs.actual }}
+          TEST_EXIT_CODE: ${{ steps.browser.outputs.exit_code }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          if [ "${TEST_EXIT_CODE:-}" = "0" ] && [ "${ACTUAL_HEAD:-}" = "$EXPECTED_HEAD" ]; then
+            result=passed
+          else
+            result=failed
+          fi
+          {
+            echo "pull_request=$PULL_REQUEST"
+            echo "expected_head_sha=$EXPECTED_HEAD"
+            echo "actual_git_rev_parse_head=${ACTUAL_HEAD:-unknown}"
+            echo "result=$result"
+            echo "test_exit_code=${TEST_EXIT_CODE:-missing}"
+            echo "command=PLAYWRIGHT_TRACE=on mise run test:browser"
+            echo "scenarios=e2e/*.spec.ts"
+            echo "run_url=$RUN_URL"
+            echo "recorded_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > artifacts/browser-verification.txt
+          cat artifacts/browser-verification.txt
+
+      - name: Upload browser verification artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-verification-${{ github.event.pull_request.head.sha }}
+          path: |
+            artifacts/browser-verification.txt
+            test-results/
+            playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Fail when browser verification failed
+        if: always() && (steps.browser.outputs.exit_code != '0' || steps.head.outputs.actual != github.event.pull_request.head.sha)
+        run: exit 1

@@ -285,6 +285,33 @@ test('privileged jobs run helper scripts from a trusted default-branch checkout'
   assert.doesNotMatch(review, /node \.github\/scripts\//)
 })
 
+test('browser verification workflow is read-only and runs the exact PR head', () => {
+  const yaml = readWorkflow('browser-verify.yml')
+  assert.match(yaml, /on:\n  pull_request:/)
+  assert.match(yaml, /permissions:\n      contents: read/)
+  assert.doesNotMatch(yaml, /secrets\./)
+  assert.doesNotMatch(yaml, /:\s*write\b/)
+  assert.match(yaml, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/)
+  assert.match(yaml, /git rev-parse HEAD/)
+  assert.match(yaml, /PLAYWRIGHT_TRACE: 'on'/)
+  assert.match(yaml, /actions\/upload-artifact@/)
+  assert.match(yaml, /if: always\(\)/)
+  assert.match(
+    yaml,
+    /browser-verification-\$\{\{ github\.event\.pull_request\.head\.sha \}\}/
+  )
+  assert.match(yaml, /expected_head_sha=/)
+  assert.match(yaml, /actual_git_rev_parse_head=/)
+  assert.match(yaml, /result=/)
+
+  const config = readFileSync(
+    new URL('../../playwright.config.ts', import.meta.url),
+    'utf8'
+  )
+  assert.match(config, /PLAYWRIGHT_TRACE === 'on'/)
+  assert.match(config, /trace: verificationTrace \? 'on' : 'on-first-retry'/)
+})
+
 test('interactive agent timeout leaves room for implement-spec', () => {
   const yaml = readWorkflow('opencode.yml')
   assert.match(yaml, /opencode:[\s\S]*?timeout-minutes: 30/)
