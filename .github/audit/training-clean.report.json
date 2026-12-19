@@ -1,0 +1,39 @@
+{
+  "lighthouseVersion": "12.8.2",
+  "requestedUrl": "https://example.invalid/training-clean",
+  "finalUrl": "https://example.invalid/training-clean",
+  "fetchTime": "2026-12-19T12:00:00.000Z",
+  "training": true,
+  "trainingNote": "Учебный отчёт: подготовленный чистый отчёт без находок. Не является результатом проверки приложения.",
+  "categories": {
+    "performance": {
+      "id": "performance",
+      "title": "Performance",
+      "score": 1
+    },
+    "accessibility": {
+      "id": "accessibility",
+      "title": "Accessibility",
+      "score": 1
+    },
+    "best-practices": {
+      "id": "best-practices",
+      "title": "Best Practices",
+      "score": 1
+    },
+    "seo": {
+      "id": "seo",
+      "title": "SEO",
+      "score": 1
+    }
+  },
+  "audits": {
+    "robots-txt": {
+      "id": "robots-txt",
+      "title": "robots.txt is valid",
+      "description": "Training fixture: no failed audits.",
+      "score": 1,
+      "scoreDisplayMode": "binary"
+    }
+  }
+}

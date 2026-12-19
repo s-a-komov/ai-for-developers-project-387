@@ -1,0 +1,50 @@
+{
+  "lighthouseVersion": "12.8.2",
+  "requestedUrl": "https://example.invalid/training-regression",
+  "finalUrl": "https://example.invalid/training-regression",
+  "fetchTime": "2026-12-19T12:00:00.000Z",
+  "training": true,
+  "trainingNote": "Учебный отчёт: подготовленная находка training-banner-contrast, имитирующая повторное появление ранее исправленной проблемы. Не является результатом проверки приложения.",
+  "categories": {
+    "performance": {
+      "id": "performance",
+      "title": "Performance",
+      "score": 1
+    },
+    "accessibility": {
+      "id": "accessibility",
+      "title": "Accessibility",
+      "score": 0.95
+    },
+    "best-practices": {
+      "id": "best-practices",
+      "title": "Best Practices",
+      "score": 1
+    },
+    "seo": {
+      "id": "seo",
+      "title": "SEO",
+      "score": 1
+    }
+  },
+  "audits": {
+    "training-banner-contrast": {
+      "id": "training-banner-contrast",
+      "title": "Training banner contrast is too low",
+      "description": "Учебная проверка: контраст текста баннера ниже требуемого. Подготовленная находка для демонстрации регрессии.",
+      "score": 0,
+      "scoreDisplayMode": "binary",
+      "displayValue": "1 element fails",
+      "details": {
+        "type": "table",
+        "items": [
+          {
+            "selector": ".training-banner",
+            "contrastRatio": "2.1",
+            "expectedContrastRatio": "4.5:1"
+          }
+        ]
+      }
+    }
+  }
+}
