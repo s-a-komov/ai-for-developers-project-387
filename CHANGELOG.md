@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/s-a-komov/ai-for-developers-project-387/compare/v1.1.0...v1.2.0) (2026-12-19)
+
+
+### Features
+
+* **ci:** add scheduled lighthouse audit workflow ([d2a8319](https://github.com/s-a-komov/ai-for-developers-project-387/commit/d2a8319c58c906cf6d4d9bd1d2d7bf2c825d9bf9)), refs [#24](https://github.com/s-a-komov/ai-for-developers-project-387/issues/24)
+* **ci:** add training scenarios and no-data handling to audit ([2b79a28](https://github.com/s-a-komov/ai-for-developers-project-387/commit/2b79a28af1e078f5c83233cd1347293af2a735d6)), refs [#27](https://github.com/s-a-komov/ai-for-developers-project-387/issues/27)
+
 ## [1.1.0](https://github.com/s-a-komov/ai-for-developers-project-387/compare/v1.0.0...v1.1.0) (2026-12-19)
 
 
