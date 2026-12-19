@@ -28,6 +28,9 @@ test-results/
 playwright-report/
 blob-report/
 
+# Lighthouse audit reports (saved as workflow artifacts, never committed)
+audit-reports/
+
 # mise local overrides
 mise.local.toml
 .mise.local.toml
