@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import {
+  browserVerificationOutcome,
   classifyOutcome,
   countUsedAttempts,
   decideBudget,
@@ -285,6 +286,28 @@ test('privileged jobs run helper scripts from a trusted default-branch checkout'
   assert.doesNotMatch(review, /node \.github\/scripts\//)
 })
 
+test('browser verification outcome fails on nonzero exit or mismatched SHA', () => {
+  assert.deepEqual(
+    browserVerificationOutcome({
+      expectedHead: 'abc',
+      actualHead: 'abc',
+      testExitCode: '0',
+    }),
+    { passed: true, result: 'passed' }
+  )
+  for (const input of [
+    { expectedHead: 'abc', actualHead: 'abc', testExitCode: '1' },
+    { expectedHead: 'abc', actualHead: 'def', testExitCode: '0' },
+    { expectedHead: 'abc', actualHead: 'abc', testExitCode: '' },
+    { expectedHead: '', actualHead: '', testExitCode: '0' },
+  ]) {
+    assert.deepEqual(browserVerificationOutcome(input), {
+      passed: false,
+      result: 'failed',
+    })
+  }
+})
+
 test('browser verification workflow is read-only and runs the exact PR head', () => {
   const yaml = readWorkflow('browser-verify.yml')
   assert.match(yaml, /on:\n  pull_request:/)
@@ -294,15 +317,35 @@ test('browser verification workflow is read-only and runs the exact PR head', ()
   assert.match(yaml, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/)
   assert.match(yaml, /git rev-parse HEAD/)
   assert.match(yaml, /PLAYWRIGHT_TRACE: 'on'/)
-  assert.match(yaml, /actions\/upload-artifact@/)
-  assert.match(yaml, /if: always\(\)/)
   assert.match(
     yaml,
+    /jdx\/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5/
+  )
+  assert.match(yaml, /node \.github\/scripts\/browser-verify-meta\.mjs/)
+
+  const metadataStart = yaml.indexOf('- name: Write browser verification metadata')
+  const uploadStart = yaml.indexOf('- name: Upload browser verification artifact')
+  assert.ok(metadataStart !== -1 && uploadStart > metadataStart)
+  const metadataBlock = yaml.slice(metadataStart, uploadStart)
+  assert.match(metadataBlock, /if: always\(\)/)
+  const uploadBlock = yaml.slice(uploadStart)
+  assert.match(uploadBlock, /if: always\(\)/)
+  assert.match(uploadBlock, /overwrite: true/)
+  assert.match(uploadBlock, /actions\/upload-artifact@/)
+  assert.match(
+    uploadBlock,
     /browser-verification-\$\{\{ github\.event\.pull_request\.head\.sha \}\}/
   )
-  assert.match(yaml, /expected_head_sha=/)
-  assert.match(yaml, /actual_git_rev_parse_head=/)
-  assert.match(yaml, /result=/)
+
+  const metaScript = readFileSync(
+    new URL('./browser-verify-meta.mjs', import.meta.url),
+    'utf8'
+  )
+  assert.match(metaScript, /browserVerificationOutcome/)
+  assert.match(metaScript, /expected_head_sha=/)
+  assert.match(metaScript, /actual_git_rev_parse_head=/)
+  assert.match(metaScript, /result=/)
+  assert.match(metaScript, /if \(!passed\) process\.exit\(1\)/)
 
   const config = readFileSync(
     new URL('../../playwright.config.ts', import.meta.url),

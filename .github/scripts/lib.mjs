@@ -71,6 +71,18 @@ export function shouldRunReport({ budgetResult, budgetAllowed, opencodeResult })
   return opencodeResult === 'failure' || opencodeResult === 'cancelled'
 }
 
+export function browserVerificationOutcome({
+  expectedHead,
+  actualHead,
+  testExitCode,
+}) {
+  const passed =
+    String(testExitCode ?? '') === '0' &&
+    Boolean(expectedHead) &&
+    actualHead === expectedHead
+  return { passed, result: passed ? 'passed' : 'failed' }
+}
+
 export function stripAnsi(text) {
   const pattern = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[mK]`, 'g')
   return String(text).replace(pattern, '')

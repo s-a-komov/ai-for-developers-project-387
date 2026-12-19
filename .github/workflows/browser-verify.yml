@@ -42,7 +42,7 @@ jobs:
             exit 1
           fi
 
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
 
       - name: Install dependencies
         run: mise run install
@@ -65,33 +65,13 @@ jobs:
 
       - name: Write browser verification metadata
         if: always()
-        shell: bash
         env:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
           ACTUAL_HEAD: ${{ steps.head.outputs.actual }}
           TEST_EXIT_CODE: ${{ steps.browser.outputs.exit_code }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          if [ "${TEST_EXIT_CODE:-}" = "0" ] && [ "${ACTUAL_HEAD:-}" = "$EXPECTED_HEAD" ]; then
-            result=passed
-          else
-            result=failed
-          fi
-          {
-            echo "pull_request=$PULL_REQUEST"
-            echo "expected_head_sha=$EXPECTED_HEAD"
-            echo "actual_git_rev_parse_head=${ACTUAL_HEAD:-unknown}"
-            echo "result=$result"
-            echo "test_exit_code=${TEST_EXIT_CODE:-missing}"
-            echo "command=PLAYWRIGHT_TRACE=on mise run test:browser"
-            echo "scenarios=e2e/*.spec.ts"
-            echo "run_url=$RUN_URL"
-            echo "recorded_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          } > artifacts/browser-verification.txt
-          cat artifacts/browser-verification.txt
+        run: node .github/scripts/browser-verify-meta.mjs
 
       - name: Upload browser verification artifact
         if: always()
@@ -104,7 +84,4 @@ jobs:
             playwright-report/
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Fail when browser verification failed
-        if: always() && (steps.browser.outputs.exit_code != '0' || steps.head.outputs.actual != github.event.pull_request.head.sha)
-        run: exit 1
+          overwrite: true
