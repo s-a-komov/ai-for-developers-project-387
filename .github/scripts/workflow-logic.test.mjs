@@ -383,7 +383,7 @@ test('browser verification workflow is read-only and runs the exact PR head', ()
   )
   assert.match(
     config,
-    /reporter:\s*verificationTrace\s*\?\s*\[[\s\S]*?\['html', \{ open: 'never', outputFolder: 'playwright-report' \}\]/
+    /reporter: verificationTrace\s*\?\s*\[\s*\['list'\],\s*\['html', \{ open: 'never', outputFolder: 'playwright-report' \}\],?\s*\]\s*:\s*'list'/
   )
   assert.match(config, /trace: verificationTrace \? 'on' : 'on-first-retry'/)
 })
