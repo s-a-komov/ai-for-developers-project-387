@@ -50,6 +50,7 @@ export const OWNER_MEETINGS_FIXTURE: OwnerMeeting[] = [
     end: '2026-12-11T09:30:00Z',
     guestName: 'Анна Петрова',
     phone: '+79001234567',
+    topic: 'Хочу обсудить задачу',
   },
   {
     id: 'meeting-2',
@@ -59,6 +60,7 @@ export const OWNER_MEETINGS_FIXTURE: OwnerMeeting[] = [
     end: '2026-12-12T08:00:00Z',
     guestName: 'Илья Соколов',
     phone: '+79002345678',
+    topic: 'Консультация по выбору стека для проекта',
   },
 ]
 
@@ -206,7 +208,7 @@ export function requestMethod(
   return method.toUpperCase()
 }
 
-async function requestBody(
+export async function requestBody(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<string> {
@@ -214,7 +216,7 @@ async function requestBody(
     return typeof init.body === 'string' ? init.body : String(init.body)
   }
 
-  return isRequest(input) ? input.text() : ''
+  return isRequest(input) ? input.clone().text() : ''
 }
 
 /** Мокает `fetch` на публичные эндпоинты API. */
@@ -313,6 +315,7 @@ export function mockApi(options: MockApiOptions = {}) {
           end,
           guestName: request.guestName.trim(),
           phone: request.phone.replace(/[^\d+]/g, ''),
+          topic: request.topic.trim(),
           createdAt: '2026-12-11T05:00:00Z',
         }
 

@@ -181,6 +181,7 @@ components:
         - end
         - guestName
         - phone
+        - topic
         - createdAt
       properties:
         id:
@@ -204,6 +205,9 @@ components:
         phone:
           type: string
           description: 'Телефон гостя в каноническом виде: `+` и цифры.'
+        topic:
+          type: string
+          description: Тема разговора после trim.
         createdAt:
           type: string
           description: Момент создания записи, UTC ISO.
@@ -215,6 +219,7 @@ components:
         - start
         - guestName
         - phone
+        - topic
       properties:
         meetingTypeId:
           type: string
@@ -228,6 +233,9 @@ components:
         phone:
           type: string
           description: Телефон гостя.
+        topic:
+          type: string
+          description: Тема разговора, обязательная; пробелы по краям обрезаются, до 200 символов.
       description: Тело запроса на создание записи.
     CreateMeetingTypeRequest:
       type: object
@@ -308,6 +316,7 @@ components:
         - end
         - guestName
         - phone
+        - topic
       properties:
         id:
           type: string
@@ -330,6 +339,9 @@ components:
         phone:
           type: string
           description: 'Телефон гостя в каноническом виде: `+` и цифры.'
+        topic:
+          type: string
+          description: Тема разговора после trim.
       description: Запись в кабинете владельца.
     OwnerMeetingList:
       type: object

@@ -38,6 +38,7 @@ interface DemoBookingSeed {
   time: string
   guestName: string
   phone: string
+  topic: string
 }
 
 const DEMO_BOOKINGS: DemoBookingSeed[] = [
@@ -47,6 +48,7 @@ const DEMO_BOOKINGS: DemoBookingSeed[] = [
     time: '10:00',
     guestName: 'Анна Петрова',
     phone: '+79001234567',
+    topic: 'Хочу обсудить задачу',
   },
   {
     meetingTypeId: 'consultation',
@@ -54,6 +56,7 @@ const DEMO_BOOKINGS: DemoBookingSeed[] = [
     time: '14:00',
     guestName: 'Илья Соколов',
     phone: '+79002345678',
+    topic: 'Консультация по выбору стека для проекта',
   },
   {
     meetingTypeId: 'deep-dive',
@@ -61,6 +64,7 @@ const DEMO_BOOKINGS: DemoBookingSeed[] = [
     time: '16:00',
     guestName: 'Мария Волкова',
     phone: '+79003456789',
+    topic: 'Разбор архитектуры сервиса и план шагов',
   },
 ]
 
@@ -101,6 +105,7 @@ export function createDemoBookings(now: Temporal.Instant): BookingRecord[] {
       end: end.toInstant().toString(),
       guestName: demo.guestName,
       phone: demo.phone,
+      topic: demo.topic,
       createdAt: now.toString(),
     }
   })

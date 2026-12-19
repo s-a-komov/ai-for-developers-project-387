@@ -160,6 +160,7 @@ function storedBooking(
   meetingTypeId: string,
   start: string,
   end: string,
+  topic = 'Тестовая тема разговора',
 ): BookingRecord {
   return {
     id: `seed-${start}`,
@@ -168,6 +169,7 @@ function storedBooking(
     end,
     guestName: 'Тестовый Гость',
     phone: '+79000000000',
+    topic,
     createdAt: '2026-12-11T05:00:00Z',
   }
 }
@@ -357,6 +359,7 @@ type BookingBody = {
   end: string
   guestName: string
   phone: string
+  topic: string
   createdAt: string
 }
 
@@ -381,6 +384,7 @@ function validBooking(overrides: Record<string, unknown> = {}) {
     start: '2026-12-11T06:00:00Z',
     guestName: 'Анна Петрова',
     phone: '+7 900 123-45-67',
+    topic: 'Хочу обсудить задачу',
     ...overrides,
   }
 }
@@ -391,7 +395,10 @@ describe('POST /api/bookings', () => {
 
     const response = await postBooking(
       app,
-      validBooking({ guestName: '  Анна Петрова  ' }),
+      validBooking({
+        guestName: '  Анна Петрова  ',
+        topic: '  Хочу обсудить задачу  ',
+      }),
     )
 
     expect(response.statusCode).toBe(201)
@@ -404,6 +411,7 @@ describe('POST /api/bookings', () => {
       end: '2026-12-11T06:30:00Z',
       guestName: 'Анна Петрова',
       phone: '+79001234567',
+      topic: 'Хочу обсудить задачу',
       createdAt: BOOKING_NOW,
     })
     expect(body.id).toMatch(
@@ -425,9 +433,64 @@ describe('POST /api/bookings', () => {
           start: expect.any(String),
           guestName: expect.any(String),
           phone: expect.any(String),
+          topic: 'Укажите тему разговора',
         },
       },
     })
+  })
+
+  it.each([
+    ['пустая тема', '', 'Укажите тему разговора'],
+    ['тема из одних пробелов', '   ', 'Укажите тему разговора'],
+    [
+      'тема длиннее 200 символов',
+      'а'.repeat(201),
+      'Тема не длиннее 200 символов',
+    ],
+  ])('отклоняет %s с 400 VALIDATION_ERROR в fields.topic', async (_case, topic, message) => {
+    const app = bookingApp()
+
+    const response = await postBooking(app, validBooking({ topic }))
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'VALIDATION_ERROR',
+        fields: { topic: message },
+      },
+    })
+
+    const { days } = await getAvailability(app, 'intro')
+    const starts = (days[0]?.slots ?? []).map((slot) => slot.start)
+    expect(starts).toContain('2026-12-11T06:00:00Z')
+  })
+
+  it('отклоняет запрос без поля topic с 400 VALIDATION_ERROR', async () => {
+    const app = bookingApp()
+    const { topic: _omitted, ...payload } = validBooking()
+
+    const response = await postBooking(app, payload)
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'VALIDATION_ERROR',
+        fields: { topic: 'Укажите тему разговора' },
+      },
+    })
+  })
+
+  it('принимает тему ровно из 200 символов после обрезки пробелов', async () => {
+    const app = bookingApp()
+    const topic = 'а'.repeat(200)
+
+    const response = await postBooking(
+      app,
+      validBooking({ topic: `  ${topic}  ` }),
+    )
+
+    expect(response.statusCode).toBe(201)
+    expect((response.json() as BookingBody).topic).toBe(topic)
   })
 
   it('валидирует длину имени и формат телефона', async () => {
@@ -601,6 +664,30 @@ describe('POST /api/bookings', () => {
     expect(starts).toContain('2026-12-11T07:00:00Z')
   })
 
+  it('при 409 не меняет существующую запись и её тему', async () => {
+    const app = bookingApp()
+
+    const first = await postBooking(
+      app,
+      validBooking({ topic: 'Первая тема разговора' }),
+    )
+    expect(first.statusCode).toBe(201)
+
+    const conflict = await postBooking(
+      app,
+      validBooking({ topic: 'Другая тема разговора' }),
+    )
+    expect(conflict.statusCode).toBe(409)
+
+    const meetings = await app.inject({
+      method: 'GET',
+      url: '/api/owner/meetings',
+    })
+    const list = (meetings.json() as { meetings: BookingBody[] }).meetings
+    expect(list).toHaveLength(1)
+    expect(list[0]?.topic).toBe('Первая тема разговора')
+  })
+
   it('при двух одновременных одинаковых POST отдаёт один 201 и один 409', async () => {
     const app = bookingApp()
 
@@ -749,6 +836,7 @@ describe('GET /api/owner/meetings', () => {
       end: '2026-12-11T10:00:00Z',
       guestName: 'Тестовый Гость',
       phone: '+79000000000',
+      topic: 'Тестовая тема разговора',
     })
   })
 
@@ -764,7 +852,10 @@ describe('GET /api/owner/meetings', () => {
   it('показывает запись, созданную гостем через POST /api/bookings', async () => {
     const app = startAt('2026-12-11T05:00:00Z')
 
-    const created = await postBooking(app, validBooking())
+    const created = await postBooking(
+      app,
+      validBooking({ topic: '  Хочу обсудить задачу  ' }),
+    )
     expect(created.statusCode).toBe(201)
 
     const response = await getOwnerMeetings(app)
@@ -779,6 +870,7 @@ describe('GET /api/owner/meetings', () => {
           end: '2026-12-11T06:30:00Z',
           guestName: 'Анна Петрова',
           phone: '+79001234567',
+          topic: 'Хочу обсудить задачу',
         },
       ],
     })
@@ -1019,6 +1111,7 @@ describe('демо-записи на старте', () => {
         end: '2026-12-12T07:30:00Z',
         guestName: 'Анна Петрова',
         phone: '+79001234567',
+        topic: 'Хочу обсудить задачу',
       },
       {
         id: expect.any(String),
@@ -1028,6 +1121,7 @@ describe('демо-записи на старте', () => {
         end: '2026-12-12T12:00:00Z',
         guestName: 'Илья Соколов',
         phone: '+79002345678',
+        topic: 'Консультация по выбору стека для проекта',
       },
       {
         id: expect.any(String),
@@ -1037,8 +1131,21 @@ describe('демо-записи на старте', () => {
         end: '2026-12-13T14:30:00Z',
         guestName: 'Мария Волкова',
         phone: '+79003456789',
+        topic: 'Разбор архитектуры сервиса и план шагов',
       },
     ])
+  })
+
+  it('демо-записи при чистом старте имеют непустые темы разговора', async () => {
+    const app = demoApp()
+
+    const response = await getMeetings(app)
+    const meetings = (response.json() as { meetings: BookingBody[] }).meetings
+
+    expect(meetings).toHaveLength(3)
+    for (const meeting of meetings) {
+      expect(meeting.topic.trim().length).toBeGreaterThan(0)
+    }
   })
 
   it('демо-записи проходят доменные правила бронирования', async () => {
@@ -1062,12 +1169,14 @@ describe('демо-записи на старте', () => {
           start: Temporal.Instant.from(demo.start),
           guestName: demo.guestName,
           phone: demo.phone,
+          topic: demo.topic,
         },
         now,
       )
 
       expect(booked).not.toBeNull()
       expect(booked?.end).toBe(demo.end)
+      expect(booked?.topic).toBe(demo.topic)
     }
 
     expect(store.bookings).toHaveLength(3)
