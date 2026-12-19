@@ -65,13 +65,42 @@ jobs:
 
       - name: Write browser verification metadata
         if: always()
+        shell: bash
         env:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
           ACTUAL_HEAD: ${{ steps.head.outputs.actual }}
           TEST_EXIT_CODE: ${{ steps.browser.outputs.exit_code }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node .github/scripts/browser-verify-meta.mjs
+          ARTIFACTS_DIR: artifacts
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs')
+          const path = require('node:path')
+          const env = process.env
+          const passed =
+            String(env.TEST_EXIT_CODE || '') === '0' &&
+            Boolean(env.EXPECTED_HEAD) &&
+            env.ACTUAL_HEAD === env.EXPECTED_HEAD
+          const result = passed ? 'passed' : 'failed'
+          const outDir = env.ARTIFACTS_DIR || 'artifacts'
+          fs.mkdirSync(outDir, { recursive: true })
+          const lines = [
+            `pull_request=${env.PULL_REQUEST || ''}`,
+            `expected_head_sha=${env.EXPECTED_HEAD || ''}`,
+            `actual_git_rev_parse_head=${env.ACTUAL_HEAD || 'unknown'}`,
+            `result=${result}`,
+            `test_exit_code=${env.TEST_EXIT_CODE || 'missing'}`,
+            'command=PLAYWRIGHT_TRACE=on mise run test:browser',
+            'scenarios=e2e/*.spec.ts',
+            `run_url=${env.RUN_URL || ''}`,
+            `recorded_at=${new Date().toISOString()}`,
+          ]
+          const content = `${lines.join('\n')}\n`
+          fs.writeFileSync(path.join(outDir, 'browser-verification.txt'), content)
+          process.stdout.write(content)
+          if (!passed) process.exit(1)
+          NODE
 
       - name: Upload browser verification artifact
         if: always()

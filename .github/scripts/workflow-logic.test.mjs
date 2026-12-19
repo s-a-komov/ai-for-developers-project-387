@@ -11,7 +11,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import {
-  browserVerificationOutcome,
   classifyOutcome,
   countUsedAttempts,
   decideBudget,
@@ -286,25 +285,50 @@ test('privileged jobs run helper scripts from a trusted default-branch checkout'
   assert.doesNotMatch(review, /node \.github\/scripts\//)
 })
 
-test('browser verification outcome fails on nonzero exit or mismatched SHA', () => {
-  assert.deepEqual(
-    browserVerificationOutcome({
-      expectedHead: 'abc',
-      actualHead: 'abc',
-      testExitCode: '0',
-    }),
-    { passed: true, result: 'passed' }
-  )
-  for (const input of [
-    { expectedHead: 'abc', actualHead: 'abc', testExitCode: '1' },
-    { expectedHead: 'abc', actualHead: 'def', testExitCode: '0' },
-    { expectedHead: 'abc', actualHead: 'abc', testExitCode: '' },
-    { expectedHead: '', actualHead: '', testExitCode: '0' },
-  ]) {
-    assert.deepEqual(browserVerificationOutcome(input), {
-      passed: false,
-      result: 'failed',
+test('browser verification metadata fails on nonzero exit or mismatched SHA', () => {
+  const yaml = readWorkflow('browser-verify.yml')
+  const match = yaml.match(/node <<'NODE'\n([\s\S]*?)\n\s*NODE\n/)
+  assert.ok(match, 'inline metadata script must be present in the workflow')
+  const script = match[1]
+  const dir = mkdtempSync(join(tmpdir(), 'browser-meta-'))
+  try {
+    const runCase = (env) =>
+      spawnSync(process.execPath, ['-e', script], {
+        env: {
+          ...process.env,
+          PULL_REQUEST: '23',
+          RUN_URL: 'https://example.invalid/run',
+          ARTIFACTS_DIR: dir,
+          ...env,
+        },
+        encoding: 'utf8',
+      })
+    const readMetadata = () =>
+      readFileSync(join(dir, 'browser-verification.txt'), 'utf8')
+
+    const ok = runCase({
+      EXPECTED_HEAD: 'abc',
+      ACTUAL_HEAD: 'abc',
+      TEST_EXIT_CODE: '0',
     })
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.match(readMetadata(), /expected_head_sha=abc/)
+    assert.match(readMetadata(), /actual_git_rev_parse_head=abc/)
+    assert.match(readMetadata(), /result=passed/)
+
+    for (const failing of [
+      { EXPECTED_HEAD: 'abc', ACTUAL_HEAD: 'abc', TEST_EXIT_CODE: '1' },
+      { EXPECTED_HEAD: 'abc', ACTUAL_HEAD: 'def', TEST_EXIT_CODE: '0' },
+      { EXPECTED_HEAD: 'abc', ACTUAL_HEAD: 'abc', TEST_EXIT_CODE: '' },
+      { EXPECTED_HEAD: '', ACTUAL_HEAD: '', TEST_EXIT_CODE: '0' },
+      { EXPECTED_HEAD: 'abc', TEST_EXIT_CODE: '0' },
+    ]) {
+      const bad = runCase(failing)
+      assert.notEqual(bad.status, 0)
+      assert.match(readMetadata(), /result=failed/)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })
 
@@ -321,7 +345,7 @@ test('browser verification workflow is read-only and runs the exact PR head', ()
     yaml,
     /jdx\/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5/
   )
-  assert.match(yaml, /node \.github\/scripts\/browser-verify-meta\.mjs/)
+  assert.match(yaml, /node <<'NODE'/)
 
   const metadataStart = yaml.indexOf('- name: Write browser verification metadata')
   const uploadStart = yaml.indexOf('- name: Upload browser verification artifact')
@@ -337,21 +361,16 @@ test('browser verification workflow is read-only and runs the exact PR head', ()
     /browser-verification-\$\{\{ github\.event\.pull_request\.head\.sha \}\}/
   )
 
-  const metaScript = readFileSync(
-    new URL('./browser-verify-meta.mjs', import.meta.url),
-    'utf8'
-  )
-  assert.match(metaScript, /browserVerificationOutcome/)
-  assert.match(metaScript, /expected_head_sha=/)
-  assert.match(metaScript, /actual_git_rev_parse_head=/)
-  assert.match(metaScript, /result=/)
-  assert.match(metaScript, /if \(!passed\) process\.exit\(1\)/)
-
   const config = readFileSync(
     new URL('../../playwright.config.ts', import.meta.url),
     'utf8'
   )
   assert.match(config, /PLAYWRIGHT_TRACE === 'on'/)
+  assert.match(config, /retries: verificationTrace \? 0 : process\.env\.CI \? 2 : 0/)
+  assert.match(
+    config,
+    /reporter: verificationTrace[\s\S]*?\['html', \{ open: 'never', outputFolder: 'playwright-report' \}\]/
+  )
   assert.match(config, /trace: verificationTrace \? 'on' : 'on-first-retry'/)
 })
 
