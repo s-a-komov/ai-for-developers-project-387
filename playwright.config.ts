@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// В browser-verify включает trace и HTML-отчёт для каждого успешного прогона.
+const verificationTrace = process.env.PLAYWRIGHT_TRACE === 'on'
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -7,11 +10,16 @@ export default defineConfig({
   // два воркера одновременно зависают на `page.goto`, поэтому гоняем по одному.
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 2 : 0,
-  reporter: 'list',
+  retries: verificationTrace ? 0 : process.env.CI ? 2 : 0,
+  reporter: verificationTrace
+    ? [
+        ['list'],
+        ['html', { open: 'never', outputFolder: 'playwright-report' }],
+      ]
+    : 'list',
   use: {
     baseURL: 'http://127.0.0.1:5173',
-    trace: 'on-first-retry',
+    trace: verificationTrace ? 'on' : 'on-first-retry',
   },
   projects: [
     {

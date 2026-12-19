@@ -51,6 +51,17 @@
 - **Тайм-аут и параллельность:** `timeout-minutes: 20` у задания, `15` у шага ревью, вызов OpenCode ограничен `timeout -k 10s 780s`; `concurrency` по номеру PR с `cancel-in-progress: true` отменяет устаревшее ревью после нового push. Скрипт разбора отзыва извлекается из базовой ветки PR в `$RUNNER_TEMP/trusted-workflow` и не исполняется из checkout PR.
 - **Токен PR агента:** ветка и PR агента отправляются fine-grained токеном из `AGENT_GITHUB_TOKEN`, потому что события от `GITHUB_TOKEN` не запускают новые воркфлоу. Поэтому CI и авторевью стартуют на PR агента сами. Если авторевью не запустилось, проверьте, каким токеном создан PR, и нет ли ожидающего подтверждения запуска.
 
+### Независимая браузерная проверка PR
+
+Воркфлоу [`.github/workflows/browser-verify.yml`](.github/workflows/browser-verify.yml) запускается на `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`), пропускает черновики и не использует секреты модели.
+
+- **Права:** только `contents: read`.
+- **Точный head SHA:** checkout выполняется с `ref: ${{ github.event.pull_request.head.sha }}`, затем шаг проверки сравнивает `git rev-parse HEAD` с ожидаемым SHA и падает при расхождении.
+- **Сценарии:** `PLAYWRIGHT_TRACE=on mise run test:browser` запускает Playwright-сценарии из `e2e/` на версии автора PR; `playwright.config.ts` при `PLAYWRIGHT_TRACE=on` включает `trace: 'on'`, отключает retry и добавляет HTML-отчёт.
+- **Артефакт:** `browser-verification-<head sha>` загружается всегда (`if: always()`, `overwrite: true` для повторного запуска того же workflow run) и содержит `artifacts/browser-verification.txt` с `expected_head_sha`, `actual_git_rev_parse_head`, `result`, ссылкой на запуск и временем, а также `test-results/` с trace и `playwright-report/`. Метаданные и код возврата считает встроенный шаг workflow, поэтому файл с результатом создаётся даже при раннем сбое checkout; при провале теста или несовпадении SHA шаг завершает задание с ошибкой.
+- **Перед мержем:** человек сверяет `actual_git_rev_parse_head` из артефакта с текущим head PR (`gh pr view <N> --json headRefOid`) и открывает trace/отчёт. После нового push старый артефакт относится к прежнему SHA, поэтому проверку повторяют.
+- **Тайм-аут и параллельность:** `timeout-minutes: 25` у задания, `concurrency` по номеру PR с `cancel-in-progress: true`.
+
 ### Шаблон pull request
 
 [`.github/pull_request_template.md`](.github/pull_request_template.md) требует заполнить разделы «Связанные задачи и согласование» (исходное обращение, спецификация, тикеты, согласование человеком, `Closes #N`), «Проверки» (команды, ссылки на прогоны, проверенный SHA и доказательство «до/после»), «Риск» (что может сломаться, кого затронет, почему выбран такой объём проверок по последствиям ошибки) и «Откат» (как откатить изменение в Git, чем проверить восстановление поведения и достаточно ли отмены кода при изменении данных).

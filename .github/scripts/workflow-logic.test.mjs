@@ -285,6 +285,109 @@ test('privileged jobs run helper scripts from a trusted default-branch checkout'
   assert.doesNotMatch(review, /node \.github\/scripts\//)
 })
 
+test('browser verification metadata fails on nonzero exit or mismatched SHA', () => {
+  const yaml = readWorkflow('browser-verify.yml')
+  const match = yaml.match(/node <<'NODE'\n([\s\S]*?)\n\s*NODE\n/)
+  assert.ok(match, 'inline metadata script must be present in the workflow')
+  const script = match[1]
+  const dir = mkdtempSync(join(tmpdir(), 'browser-meta-'))
+  try {
+    const runCase = (env) =>
+      spawnSync(process.execPath, ['-e', script], {
+        env: {
+          ...process.env,
+          PULL_REQUEST: '23',
+          RUN_URL: 'https://example.invalid/run',
+          ARTIFACTS_DIR: dir,
+          ...env,
+        },
+        encoding: 'utf8',
+      })
+    const readMetadata = () =>
+      readFileSync(join(dir, 'browser-verification.txt'), 'utf8')
+
+    const ok = runCase({
+      EXPECTED_HEAD: 'abc',
+      ACTUAL_HEAD: 'abc',
+      TEST_EXIT_CODE: '0',
+    })
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.match(readMetadata(), /expected_head_sha=abc/)
+    assert.match(readMetadata(), /actual_git_rev_parse_head=abc/)
+    assert.match(readMetadata(), /result=passed/)
+    assert.match(readMetadata(), /run_url=https:\/\/example\.invalid\/run/)
+
+    for (const failing of [
+      { EXPECTED_HEAD: 'abc', ACTUAL_HEAD: 'abc', TEST_EXIT_CODE: '1' },
+      { EXPECTED_HEAD: 'abc', ACTUAL_HEAD: 'def', TEST_EXIT_CODE: '0' },
+      { EXPECTED_HEAD: 'abc', ACTUAL_HEAD: 'abc', TEST_EXIT_CODE: '' },
+      { EXPECTED_HEAD: '', ACTUAL_HEAD: '', TEST_EXIT_CODE: '0' },
+      { EXPECTED_HEAD: 'abc', TEST_EXIT_CODE: '0' },
+    ]) {
+      const bad = runCase(failing)
+      assert.notEqual(bad.status, 0)
+      assert.match(readMetadata(), /result=failed/)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('browser verification workflow is read-only and runs the exact PR head', () => {
+  const yaml = readWorkflow('browser-verify.yml')
+  assert.match(yaml, /on:\n  pull_request:/)
+  assert.match(yaml, /permissions:\n      contents: read/)
+  assert.doesNotMatch(yaml, /secrets\./)
+  assert.doesNotMatch(yaml, /:\s*write\b/)
+  assert.match(yaml, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/)
+  assert.match(yaml, /git rev-parse HEAD/)
+  assert.match(yaml, /PLAYWRIGHT_TRACE: 'on'/)
+  assert.match(
+    yaml,
+    /jdx\/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5/
+  )
+  assert.match(yaml, /node <<'NODE'/)
+
+  const metadataStart = yaml.indexOf('- name: Write browser verification metadata')
+  const uploadStart = yaml.indexOf('- name: Upload browser verification artifact')
+  assert.ok(metadataStart !== -1 && uploadStart > metadataStart)
+  const metadataBlock = yaml.slice(metadataStart, uploadStart)
+  assert.match(metadataBlock, /if: always\(\)/)
+  const uploadBlock = yaml.slice(uploadStart)
+  assert.match(uploadBlock, /if: always\(\)/)
+  assert.match(uploadBlock, /overwrite: true/)
+  assert.match(uploadBlock, /actions\/upload-artifact@/)
+  assert.match(
+    uploadBlock,
+    /browser-verification-\$\{\{ github\.event\.pull_request\.head\.sha \}\}/
+  )
+  for (const artifactPath of [
+    'artifacts/browser-verification.txt',
+    'test-results/',
+    'playwright-report/',
+  ]) {
+    assert.ok(
+      uploadBlock.includes(artifactPath),
+      `upload artifact path must include ${artifactPath}`
+    )
+  }
+
+  const config = readFileSync(
+    new URL('../../playwright.config.ts', import.meta.url),
+    'utf8'
+  )
+  assert.match(config, /PLAYWRIGHT_TRACE === 'on'/)
+  assert.match(
+    config,
+    /retries: verificationTrace \? 0 : process\.env\.CI \? 2 : 0/
+  )
+  assert.match(
+    config,
+    /reporter: verificationTrace\s*\?\s*\[\s*\['list'\],\s*\['html', \{ open: 'never', outputFolder: 'playwright-report' \}\],?\s*\]\s*:\s*'list'/
+  )
+  assert.match(config, /trace: verificationTrace \? 'on' : 'on-first-retry'/)
+})
+
 test('interactive agent timeout leaves room for implement-spec', () => {
   const yaml = readWorkflow('opencode.yml')
   assert.match(yaml, /opencode:[\s\S]*?timeout-minutes: 30/)
