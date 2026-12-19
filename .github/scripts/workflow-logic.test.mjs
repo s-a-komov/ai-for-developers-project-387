@@ -315,6 +315,7 @@ test('browser verification metadata fails on nonzero exit or mismatched SHA', ()
     assert.match(readMetadata(), /expected_head_sha=abc/)
     assert.match(readMetadata(), /actual_git_rev_parse_head=abc/)
     assert.match(readMetadata(), /result=passed/)
+    assert.match(readMetadata(), /run_url=https:\/\/example\.invalid\/run/)
 
     for (const failing of [
       { EXPECTED_HEAD: 'abc', ACTUAL_HEAD: 'abc', TEST_EXIT_CODE: '1' },
@@ -360,16 +361,29 @@ test('browser verification workflow is read-only and runs the exact PR head', ()
     uploadBlock,
     /browser-verification-\$\{\{ github\.event\.pull_request\.head\.sha \}\}/
   )
+  for (const artifactPath of [
+    'artifacts/browser-verification.txt',
+    'test-results/',
+    'playwright-report/',
+  ]) {
+    assert.ok(
+      uploadBlock.includes(artifactPath),
+      `upload artifact path must include ${artifactPath}`
+    )
+  }
 
   const config = readFileSync(
     new URL('../../playwright.config.ts', import.meta.url),
     'utf8'
   )
   assert.match(config, /PLAYWRIGHT_TRACE === 'on'/)
-  assert.match(config, /retries: verificationTrace \? 0 : process\.env\.CI \? 2 : 0/)
   assert.match(
     config,
-    /reporter: verificationTrace[\s\S]*?\['html', \{ open: 'never', outputFolder: 'playwright-report' \}\]/
+    /retries: verificationTrace \? 0 : process\.env\.CI \? 2 : 0/
+  )
+  assert.match(
+    config,
+    /reporter:\s*verificationTrace\s*\?\s*\[[\s\S]*?\['html', \{ open: 'never', outputFolder: 'playwright-report' \}\]/
   )
   assert.match(config, /trace: verificationTrace \? 'on' : 'on-first-retry'/)
 })
